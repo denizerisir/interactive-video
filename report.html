@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yönetici Paneli - Rapor ve Onay</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: #f3f4f6; color: #1f2937; padding: 2rem;
+        }
+        .container {
+            max-width: 1400px; margin: 0 auto; background: white;
+            padding: 2rem; border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); overflow-x: auto;
+        }
+        h1 { text-align: center; margin-bottom: 2rem; border-bottom: 2px solid #e5e7eb; padding-bottom: 1rem; }
+        table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
+        th { background-color: #f9fafb; font-weight: 600; white-space: nowrap; }
+        tr:hover { background-color: #f9fafb; }
+        .btn {
+            display: inline-block; padding: 0.5rem 1rem; background-color: #2563eb;
+            color: white; text-decoration: none; border-radius: 0.25rem;
+            margin-bottom: 1rem; cursor: pointer; border: none; font-size: 0.9rem;
+        }
+        .btn-approve { background-color: #10b981; }
+        .btn-approve:hover { background-color: #059669; }
+        .btn-logout { background-color: #dc2626; float: right; }
+        .loading { text-align: center; padding: 2rem; font-style: italic; color: #6b7280; }
+        .status-pending { color: #d97706; font-weight: bold; }
+        .status-approved { color: #059669; font-weight: bold; }
+        .choice-col { text-align: center; color: #555; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="index.html" class="btn">← Videoya Dön</a>
+        <button id="logoutBtn" class="btn btn-logout">Çıkış Yap</button>
+        
+        <h1>Kullanıcı Yönetimi ve Raporlar</h1>
+        <div id="loading" class="loading">Veriler yükleniyor...</div>
+        
+        <table id="reportTable" style="display:none;">
+            <thead>
+                <tr>
+                    <th>Email</th> <th>Tip</th> <th>Grup</th> <th>Durum</th>
+                    <th class="choice-col">1. Seçim</th> <th class="choice-col">2. Seçim</th>
+                    <th class="choice-col">3. Seçim</th> <th class="choice-col">4. Seçim</th>
+                    <th class="choice-col">5. Seçim</th> <th>Genel Sonuç</th> <th>Tarih</th> <th>İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <script type="module">
+        import { auth, db } from './src/js/firebase-config.js'
+        import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+        import { collection, getDocs, query, doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
+
+        window.approveUser = async (userId) => {
+            if(!confirm("Kullanıcıyı onaylıyor musunuz?")) return;
+            try {
+                await updateDoc(doc(db, "users", userId), { isApproved: true });
+                location.reload();
+            } catch (e) { alert("Hata: " + e.message); }
+        };
+
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await signOut(auth); window.location.replace('login.html');
+        });
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) { window.location.replace('login.html'); return; }
+            try {
+                const userDocSnap = await getDoc(doc(db, "users", user.uid));
+                if (!userDocSnap.exists() || userDocSnap.data().type !== 'Admin') {
+                    alert("Yetkisiz erişim."); window.location.replace('index.html'); return;
+                }
+
+                const querySnapshot = await getDocs(collection(db, "users"));
+                const tbody = document.getElementById('tableBody');
+                let html = '';
+                const users = [];
+                
+                querySnapshot.forEach((doc) => users.push({ id: doc.id, ...doc.data() }));
+                users.sort((a, b) => {
+                     const dateA = a.createdAt ? a.createdAt.seconds : 0;
+                     const dateB = b.createdAt ? b.createdAt.seconds : 0;
+                     return dateB - dateA;
+                });
+
+                users.forEach((data) => {
+                    const date = data.choiceTimestamp ? new Date(data.choiceTimestamp.seconds * 1000).toLocaleString('tr-TR') : '-';
+                    const isApproved = data.isApproved === true;
+                    const statusHtml = isApproved 
+                        ? '<span class="status-approved">Onaylı</span>' 
+                        : '<span class="status-pending">Onay Bekliyor</span>';
+                    
+                    let actionHtml = !isApproved ? `<button class="btn btn-approve" onclick="approveUser('${data.id}')">Onayla</button>` : '';
+                    if (data.type === 'Admin') actionHtml = '<small>Yönetici</small>';
+                    
+                    const finalResult = data.choice || '<span style="color:#9ca3af; font-style:italic">Belirsiz</span>';
+
+                    html += `
+                        <tr>
+                            <td>${data.email || '-'}</td> <td>${data.type || '-'}</td> <td>${data.group || '-'}</td>
+                            <td>${statusHtml}</td>
+                            <td class="choice-col">${data.choice_1 || '-'}</td> <td class="choice-col">${data.choice_2 || '-'}</td>
+                            <td class="choice-col">${data.choice_3 || '-'}</td> <td class="choice-col">${data.choice_4 || '-'}</td>
+                            <td class="choice-col">${data.choice_5 || '-'}</td> <td style="font-weight:bold">${finalResult}</td>
+                            <td>${date}</td> <td>${actionHtml}</td>
+                        </tr>
+                    `;
+                });
+
+                tbody.innerHTML = html;
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('reportTable').style.display = 'table';
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loading').textContent = "Hata: " + error.message;
+            }
+        });
+    </script>
+</body>
+</html>

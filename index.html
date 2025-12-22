@@ -2,491 +2,506 @@
 <html lang="tr">
   <head>
     <script type="module">
-      // Immediate authentication check
-      import { auth } from './src/js/firebase-config.js'
-      import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+      import { auth, db } from './src/js/firebase-config.js'
+      import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+      import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
 
-      // Hide content initially
       document.documentElement.style.display = 'none'
+      window.currentUserData = null;
 
-      // Single auth check in index.html
-      onAuthStateChanged(auth, (user) => {
+      onAuthStateChanged(auth, async (user) => {
         if (!user) {
           window.location.replace('login.html')
         } else {
-          document.documentElement.style.display = 'block'
-          document.getElementById('authLoading')?.remove() // Remove loading screen if exists
+          try {
+              const userDoc = await getDoc(doc(db, "users", user.uid));
+              if (userDoc.exists()) {
+                  window.currentUserData = userDoc.data();
+                  const userData = userDoc.data();
+                  
+                  if (userData.type !== 'Admin' && userData.isApproved !== true) {
+                      await signOut(auth);
+                      alert("Hesabınız onaylanmadı.");
+                      window.location.replace('login.html');
+                      return;
+                  }
+                  
+                  if (userData.type === 'Admin') {
+                     const reportBtn = document.getElementById('reportButton');
+                     if(reportBtn) reportBtn.style.display = 'flex'; 
+                  }
+              }
+              document.documentElement.style.display = 'block'
+              document.getElementById('authLoading')?.remove()
+          } catch(e) {
+              console.error(e);
+              document.documentElement.style.display = 'block'
+          }
         }
       })
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HTML5 ve JavaScript ile Basit Etkileşimli Video</title>
+    <title>Etkileşimli Video Deneyi</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0" />
+    
     <style>
       :root {
-        /* Typography */
-        --step--2: clamp(0.7813rem, 0.7747rem + 0.0326vw, 0.8rem);
-        --step--1: clamp(0.9375rem, 0.9158rem + 0.1087vw, 1rem);
-        --step-0: clamp(1.125rem, 1.0815rem + 0.2174vw, 1.25rem);
-        --step-1: clamp(1.35rem, 1.2761rem + 0.3696vw, 1.5625rem);
-        --step-2: clamp(1.62rem, 1.5041rem + 0.5793vw, 1.9531rem);
-        --step-3: clamp(1.944rem, 1.771rem + 0.8651vw, 2.4414rem);
-        --step-4: clamp(2.3328rem, 2.0827rem + 1.2504vw, 3.0518rem);
-        --step-5: clamp(2.7994rem, 2.4462rem + 1.7658vw, 3.8147rem);
-
-        /* Colors */
-        --color-text: rgba(0, 0, 0, 0.54);
-        --color-text-light: rgba(236, 239, 241);
-        --color-text-dark: rgb(31, 41, 55);
-        --color-bg: rgba(236, 239, 241);
-        --color-overlay: rgba(0, 0, 0, 0.5);
-        --color-overlay-light: rgba(0, 0, 0, 0.6);
+        --md-sys-color-surface: #121212;
+        --md-sys-color-surface-container: #1e1e1e;
+        --md-sys-color-on-surface: #e6e1e5;
+        --md-sys-color-primary: #d0bcff;
+        --md-sys-color-on-primary: #381e72;
+        --md-sys-color-secondary-container: #4a4458;
+        --md-sys-color-on-secondary-container: #e8def8;
+        --progress-bar-color: #ff5252;
+        --md-sys-shape-large: 24px;
+        --md-sys-shape-extra-large: 28px;
       }
 
-      /* Reset */
-      * {
-        margin: 0;
-        padding: 0;
-        box-sizing: border-box;
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      body {
+        font-family: 'Roboto', sans-serif;
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
       }
 
-      html {
-        background-color: var(--color-bg);
-        color: var(--color-text-light);
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-          sans-serif;
-        line-height: var(--step-2);
+      .app-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 24px;
+        background-color: rgba(30, 30, 30, 0.8);
+        backdrop-filter: blur(10px);
+        position: fixed;
+        top: 0;
+        width: 100%;
+        z-index: 100;
       }
 
-      /* Layout */
-      .container {
+      .logo { font-size: 1.25rem; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+      .actions { display: flex; gap: 12px; }
+
+      .icon-btn {
+        background: transparent;
+        border: none;
+        color: var(--md-sys-color-on-surface);
+        padding: 8px 16px;
+        border-radius: 100px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: 'Roboto', sans-serif;
+        font-weight: 500;
+        transition: background 0.2s;
+      }
+      .icon-btn:hover { background: rgba(255,255,255,0.1); }
+      .btn-filled { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+      .btn-filled:hover { background: #e8def8; }
+
+      .main-stage {
+        flex: 1;
         display: grid;
         place-items: center;
-        min-height: 100vh;
-        padding: clamp(1rem, 2vw, 2rem);
-        isolation: isolate;
-        align-content: center;
+        padding: 80px 24px 24px;
+        position: relative;
       }
 
-      /* Typography */
-      h1 {
-        text-align: center;
-        color: var(--color-text);
-        font-size: var(--step-2);
-        margin-block-end: clamp(1rem, 2vw, 2rem);
-        border-bottom: 1px solid rgba(0, 0, 0, 0.1);
-        padding-block-end: clamp(1rem, 2vw, 1rem);
-      }
-
-      /* Video Container */
       .videos {
         position: relative;
         aspect-ratio: 16 / 9;
-        width: clamp(280px, 90%, 700px);
-        border-radius: 0.5rem;
+        width: clamp(320px, 90vw, 1000px);
+        background-color: black;
+        border-radius: var(--md-sys-shape-large);
         overflow: hidden;
-        background-color: var(--color-overlay);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
       }
 
-      .videos video {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
+      .videos video { width: 100%; height: 100%; object-fit: cover; }
+
+      .progress-container {
+        position: absolute; bottom: 0; left: 0; width: 100%; height: 6px;
+        background: rgba(255, 255, 255, 0.3); z-index: 20; pointer-events: none;
+      }
+      .progress-bar {
+        height: 100%; background-color: var(--progress-bar-color); width: 0%;
+        transition: width 0.1s linear; box-shadow: 0 0 10px var(--progress-bar-color);
+        border-top-right-radius: 4px; border-bottom-right-radius: 4px;
       }
 
-      /* Controls */
-      .play {
-        position: absolute;
-        inset: 0;
-        display: grid;
-        place-items: center;
-        background-color: var(--color-overlay);
-        transition: background-color 0.3s ease;
+      .play-overlay {
+        position: absolute; inset: 0; background: rgba(0,0,0,0.4);
+        display: grid; place-items: center; cursor: pointer; transition: background 0.3s;
+      }
+      .play-overlay:hover { background: rgba(0,0,0,0.2); }
+      .play-icon-circle {
+        width: 80px; height: 80px; background: var(--md-sys-color-primary);
+        border-radius: 50%; display: grid; place-items: center;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3); transition: transform 0.2s;
+      }
+      .play-overlay:hover .play-icon-circle { transform: scale(1.1); }
+
+      .menu {
+        position: absolute; inset: 0; background: rgba(18, 18, 18, 0.85);
+        backdrop-filter: blur(8px); display: flex; flex-direction: column;
+        justify-content: center; align-items: center; z-index: 10;
+        opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+      }
+      .menu.visible { opacity: 1; pointer-events: auto; }
+      .menu-content { text-align: center; color: white; max-width: 600px; padding: 24px; }
+      .menu h3 { font-size: 1.5rem; margin-bottom: 8px; font-weight: 400; }
+      .menu h4 { font-size: 1.1rem; margin-bottom: 32px; color: #ccc; font-weight: 300; }
+
+      .choice-container { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
+      .choice-card {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        padding: 24px 32px; border-radius: var(--md-sys-shape-large);
+        cursor: pointer; transition: transform 0.2s, background 0.2s;
+        display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 160px;
+      }
+      .choice-card:hover { background: #5d566b; transform: translateY(-4px); }
+      .choice-card.disabled { opacity: 0.5; pointer-events: none; }
+      .choice-card .material-symbols-rounded { font-size: 40px; }
+
+      .progress-badge {
+        position: absolute; top: 20px; left: 20px; background: rgba(0,0,0,0.6);
+        color: white; padding: 6px 12px; border-radius: 100px;
+        font-size: 0.85rem; display: flex; align-items: center; gap: 6px;
+        backdrop-filter: blur(4px);
       }
 
-      .play:hover {
-        background-color: var(--color-overlay-light);
+      .mobile-warning {
+        display: none; position: fixed; inset: 0; background: var(--md-sys-color-surface);
+        z-index: 999; place-items: center; text-align: center; padding: 2rem;
       }
+      @media (max-width: 500px) and (orientation: portrait) { .mobile-warning { display: grid; } }
 
-      .play:hover .fil1 {
-        fill: var(--color-text-light);
-        transition: fill 0.3s ease;
+      .dialog-backdrop {
+          position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+          display: none; place-items: center; z-index: 200; opacity: 0; transition: opacity 0.2s;
       }
-
-      /* Menu */
-      .menu,
-      .menu-wrapper {
-        position: absolute;
-        inset: 50% auto auto 50%;
-        transform: translate(-50%, -51%);
-        width: 100%;
-        color: var(--color-text-light);
-        text-align: center;
+      .dialog-backdrop.open { display: grid; opacity: 1; }
+      .dialog-card {
+          background: #2b2930; color: #e6e1e5; padding: 24px;
+          border-radius: var(--md-sys-shape-extra-large); width: 90%; max-width: 320px;
+          box-shadow: 0 4px 8px 3px rgba(0,0,0,0.15);
       }
-
-      .menu a {
-        text-decoration: none;
-        transition: opacity 0.3s ease;
+      .dialog-headline { font-size: 1.5rem; margin-bottom: 16px; text-align: center; }
+      .dialog-text { font-size: 0.9rem; color: #c4c7c5; margin-bottom: 24px; line-height: 1.5; }
+      .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+      .btn-text {
+          background: transparent; color: var(--md-sys-color-primary); border: none;
+          padding: 10px 12px; border-radius: 100px; font-weight: 500; cursor: pointer;
       }
+      .btn-text:hover { background: rgba(208, 188, 255, 0.08); }
 
-      .menu a:hover {
-        cursor: pointer;
-        opacity: 0.8;
-      }
-
-      .menu ul {
-        list-style: none;
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
-      }
-
-      /* Transition animations */
-      .fade-enter {
-        opacity: 0;
-      }
-
-      .fade-enter-active {
-        opacity: 1;
-        transition: opacity 300ms ease-in;
-      }
-
-      .fade-exit {
-        opacity: 1;
-      }
-
-      .fade-exit-active {
-        opacity: 0;
-        transition: opacity 300ms ease-out;
-      }
-
-      /* Utility */
-      .hide {
-        display: none;
-      }
-
-      .initial {
-        display: block;
-      }
-
-      /* Media Queries */
-      @media (min-width: 768px) {
-        .menu ul {
-          flex-direction: row;
-          justify-content: center;
-          gap: 2rem;
-        }
-      }
-
-      @media (max-width: 480px) {
-        .videos {
-          width: 98%;
-        }
-
-        h1 {
-          font-size: var(--step-1);
-        }
-
-        .show-below-450 {
-          display: block !important;
-          color: var(--color-text-dark);
-          text-align: center;
-        }
-      }
-
-      /* Add to your existing styles */
-      .auth-loading {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: var(--color-bg);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        z-index: 9999;
-      }
-
-      .auth-loading::after {
-        content: 'Loading...';
-        color: var(--color-text);
-        font-size: var(--step-0);
-      }
+      .hide { display: none !important; }
+      .active { display: block !important; }
     </style>
   </head>
   <body>
-    <!-- Add this at the very start of body -->
-    <div id="authLoading" class="auth-loading"></div>
+    <nav class="app-bar">
+      <div class="logo"><span class="material-symbols-rounded">movie_filter</span> İnteraktif Deney</div>
+      <div class="actions">
+        <button id="reportButton" class="icon-btn btn-filled" onclick="window.location.href='report.html'" style="display: none;">
+          <span class="material-symbols-rounded">analytics</span> <span>Panel</span>
+        </button>
+        <button class="icon-btn" onclick="logout()">
+          <span class="material-symbols-rounded">logout</span> <span>Çıkış</span>
+        </button>
+      </div>
+    </nav>
 
-    <div class="container">
-      <h1>HTML5 ve JavaScript ile Etkileşimli Video</h1>
-
+    <main class="main-stage">
       <div class="videos">
-        <div class="active initial closing">
-          <video controls autoplay="autoplay" loop>
+        <div class="progress-badge">
+          <span class="material-symbols-rounded" style="font-size:16px;">timelapse</span>
+          <span id="stageIndicator">Giriş</span>
+        </div>
+
+        <div class="progress-container"><div class="progress-bar" id="progressBar"></div></div>
+
+        <!-- Videos (Added playsinline for iOS, preload for performance) -->
+        <div class="active initial">
+          <video muted playsinline webkit-playsinline preload="metadata">
             <source src="./src/videos/video-sky.mp4" type="video/mp4" />
           </video>
         </div>
-        <div class="cat hide">
-          <video controls>
-            <source src="./src/videos/video-cat.mp4" type="video/mp4" />
-          </video>
+
+        <!-- Stage 1 -->
+        <div class="cat hide stage-1"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-cat.mp4" type="video/mp4" /></video></div>
+        <div class="dog hide stage-1"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-dog.mp4" type="video/mp4" /></video></div>
+        
+        <!-- Stage 2 -->
+        <div class="cat hide stage-2"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-cat-2.mp4" type="video/mp4" /></video></div>
+        <div class="dog hide stage-2"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-dog-2.mp4" type="video/mp4" /></video></div>
+
+        <!-- Stage 3 -->
+        <div class="cat hide stage-3"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-cat.mp4" type="video/mp4" /></video></div>
+        <div class="dog hide stage-3"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-dog.mp4" type="video/mp4" /></video></div>
+
+        <!-- Stage 4 -->
+        <div class="cat hide stage-4"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-cat-2.mp4" type="video/mp4" /></video></div>
+        <div class="dog hide stage-4"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-dog-2.mp4" type="video/mp4" /></video></div>
+
+        <!-- Stage 5 -->
+        <div class="cat hide stage-5"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-cat.mp4" type="video/mp4" /></video></div>
+        <div class="dog hide stage-5"><video playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-dog.mp4" type="video/mp4" /></video></div>
+        
+        <div class="closing hide"><video loop playsinline webkit-playsinline preload="metadata"><source src="./src/videos/video-sky.mp4" type="video/mp4" /></video></div>
+
+        <div class="play-overlay" id="mainPlayBtn">
+          <div class="play-icon-circle"><span class="material-symbols-rounded" style="font-size: 48px; color: #381e72;">play_arrow</span></div>
         </div>
-        <div class="cat hide">
-          <video controls>
-            <source src="./src/videos/video-cat-2.mp4" type="video/mp4" />
-          </video>
-        </div>
-        <div class="dog hide">
-          <video controls>
-            <source src="./src/videos/video-dog.mp4" type="video/mp4" />
-          </video>
-        </div>
-        <div class="dog hide">
-          <video controls>
-            <source src="./src/videos/video-dog-2.mp4" type="video/mp4" />
-          </video>
-        </div>
-        <div class="play">
-          <?xml version='1.0' encoding='utf-8'?><svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="61.44mm"
-            height="61.44mm"
-            version="1.1"
-            style="
-              shape-rendering: geometricPrecision;
-              text-rendering: geometricPrecision;
-              image-rendering: optimizeQuality;
-              fill-rule: evenodd;
-              clip-rule: evenodd;
-            "
-            viewBox="0 0 9144 9144"
-          >
-            <defs>
-              <style type="text/css">
-                .fil0 {
-                  fill: #fff;
-                }
-                .fil1 {
-                  fill: #ccc;
-                  fill-rule: nonzero;
-                }
-              </style>
-            </defs>
-            <g id="Layer_x0020_1">
-              <metadata id="CorelCorpID_0Corel-Layer" />
-              <g id="_2744492901664">
-                <g>
-                  <path
-                    class="fil1"
-                    d="M6601 4572c0,-560 -227,-1067 -594,-1435 -368,-367 -875,-594 -1435,-594 -560,0 -1067,227 -1435,594 -367,368 -594,875 -594,1435 0,560 227,1067 594,1435 368,367 875,594 1435,594 560,0 1067,-227 1435,-594 367,-368 594,-875 594,-1435zm-2513 791l1231 -791 -1231 -792 0 1583zm1442 -717l-1478 949c-14,11 -32,17 -52,17 -49,0 -88,-39 -88,-88l0 -1905 0 0c0,-16 4,-33 14,-48 26,-40 81,-52 122,-26l1480 952 2 149zm26 -122c26,41 14,96 -26,122l26 -122zm575 -1511c399,399 646,950 646,1559 0,609 -247,1160 -646,1559 -399,399 -950,646 -1559,646 -609,0 -1160,-247 -1559,-646 -399,-399 -646,-950 -646,-1559 0,-609 247,-1160 646,-1559 399,-399 950,-646 1559,-646 609,0 1160,247 1559,646z"
-                  />
-                </g>
-              </g>
-            </g>
-          </svg>
-          <!-- SVG -->
-        </div>
-        <div class="menu hide">
-          <div class="menu-wrapper">
-            <div class="initial hide">
-              <h3>Merhaba! Eminim sen de hayvanları seviyorsundur.</h3>
-              <h4>Soru şu... Bir kedi insanı mısın yoksa köpek insanı mı?</h4>
+
+        <div class="menu" id="menuOverlay">
+          <div class="menu-content">
+            <div id="text-initial" class="hide">
+              <h3>Merhaba! Deneyimize hoş geldiniz.</h3>
+              <h4>Bir sonraki videoda görmek istediğinizi seçin:</h4>
             </div>
-            <div class="closing hide">
-              <h3>Umarım beğenmişsindir!</h3>
-              <h4>Şimdi farklı bir seçenek denemek ister misin?</h4>
+            <div id="text-standard" class="hide"><h3>Sıradaki aşama için seçiminiz?</h3></div>
+            <div id="text-closing" class="hide">
+              <h3 id="result-title">Deney Tamamlandı!</h3>
+              <h4 id="result-subtitle">Sonuçlarınız analiz edildi.</h4>
+              <button class="icon-btn btn-filled" onclick="location.reload()" style="margin: 20px auto;">
+                <span class="material-symbols-rounded">replay</span> Başa Dön
+              </button>
             </div>
-            <div class="options hide">
-              <ul>
-                <li><a id="cat-person">Bir kedi insanıyım!</a></li>
-                <li><a id="dog-person">Bir köpek insanıyım!</a></li>
-              </ul>
+
+            <div class="choice-container" id="optionsContainer">
+              <div class="choice-card" onclick="makeChoice('Kedi')">
+                <span class="material-symbols-rounded">pets</span><span>Kedi</span>
+              </div>
+              <div class="choice-card" onclick="makeChoice('Köpek')">
+                <span class="material-symbols-rounded">sound_detection_dog_barking</span><span>Köpek</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
+    </main>
+
+    <div class="dialog-backdrop" id="restartDialog">
+        <div class="dialog-card">
+            <div style="text-align: center; margin-bottom: 10px;">
+                <span class="material-symbols-rounded" style="font-size: 32px; color: #d0bcff;">history</span>
+            </div>
+            <div class="dialog-headline">Tekrar Başlat?</div>
+            <div class="dialog-text">
+                Bu deneyi daha önce tamamladınız. Yeniden başlamak mevcut sonuçlarınızı sıfırlayacaktır.
+                <br><br>Devam etmek istiyor musunuz?
+            </div>
+            <div class="dialog-actions">
+                <button class="btn-text" onclick="closeRestartDialog()">İptal</button>
+                <button class="btn-text" onclick="confirmRestart()">Sıfırla ve Başla</button>
+            </div>
+        </div>
     </div>
 
-    <div class="hide show-below-450 mb15">
-      <p>Please rotate your phone to landscape mode!</p>
-    </div>
-
-    <div style="position: absolute; top: 1rem; right: 1rem">
-      <button
-        onclick="logout()"
-        style="
-          padding: 0.5rem 1rem;
-          background: var(--color-text);
-          border: none;
-          color: white;
-          border-radius: 0.25rem;
-          cursor: pointer;
-        "
-      >
-        Logout
-      </button>
+    <div class="mobile-warning">
+      <span class="material-symbols-rounded" style="font-size: 48px; margin-bottom: 16px;">screen_rotation</span>
+      <p>Lütfen daha iyi bir deneyim için<br>ekranınızı yatay çevirin.</p>
     </div>
 
     <script type="module">
-      import { auth } from './src/js/firebase-config.js'
-      import {
-        onAuthStateChanged,
-        signOut
-      } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+        import { auth, db } from './src/js/firebase-config.js'
+        import { signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+        import { doc, setDoc, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
 
-      // Check authentication state
-      onAuthStateChanged(auth, (user) => {
-        if (!user) {
-          window.location.replace('login.html')
+        window.logout = async () => {
+            await signOut(auth)
+            window.location.replace('login.html')
         }
-      })
 
-      // Make auth available globally for logout button
-      window.logout = async () => {
-        try {
-          await signOut(auth)
-          window.location.replace('login.html')
-        } catch (error) {
-          console.error('Logout error:', error)
+        window.dbRecord = async (stage, choice, finalResult = null) => {
+            const user = auth.currentUser;
+            if(user) {
+                const data = {};
+                data[`choice_${stage}`] = choice;
+                data[`timestamp_${stage}`] = new Date();
+                if (finalResult) {
+                    data['choice'] = finalResult;
+                    data['choiceTimestamp'] = new Date();
+                }
+                await setDoc(doc(db, "users", user.uid), data, { merge: true });
+            }
         }
-      }
+
+        window.resetUserProgress = async () => {
+            const user = auth.currentUser;
+            if(user) {
+                try {
+                    await updateDoc(doc(db, "users", user.uid), {
+                        choice: deleteField(), choice_1: deleteField(), choice_2: deleteField(),
+                        choice_3: deleteField(), choice_4: deleteField(), choice_5: deleteField(),
+                        choiceTimestamp: deleteField(), timestamp_1: deleteField(), timestamp_2: deleteField(),
+                        timestamp_3: deleteField(), timestamp_4: deleteField(), timestamp_5: deleteField()
+                    });
+                    if(window.currentUserData) window.currentUserData.choice = null;
+                } catch(e) { console.error("Reset Error:", e); }
+            }
+        }
     </script>
 
     <script>
-      // Main application logic
+      let currentStage = 0;
+      const totalStages = 5;
+      let catCount = 0;
+      let dogCount = 0;
+      let menuShownForCurrentVideo = false;
+      let isChoiceProcessing = false;
+
+      function showRestartDialog() { document.getElementById('restartDialog').classList.add('open'); }
+      function closeRestartDialog() { document.getElementById('restartDialog').classList.remove('open'); }
+
+      function showMenu(isInitial) {
+         if (menuShownForCurrentVideo) return;
+         menuShownForCurrentVideo = true;
+
+         const menuOverlay = document.getElementById('menuOverlay');
+         document.querySelectorAll('.choice-card').forEach(card => card.classList.remove('disabled'));
+         isChoiceProcessing = false;
+
+         menuOverlay.classList.add('visible');
+         document.getElementById('text-initial').classList.toggle('active', isInitial);
+         document.getElementById('text-initial').classList.toggle('hide', !isInitial);
+         document.getElementById('text-standard').classList.toggle('active', !isInitial);
+         document.getElementById('text-standard').classList.toggle('hide', isInitial);
+         document.getElementById('text-closing').classList.add('hide');
+         document.getElementById('optionsContainer').style.display = 'flex';
+      }
+
+      function showClosing(finalResult) {
+         const menuOverlay = document.getElementById('menuOverlay');
+         menuOverlay.classList.add('visible');
+         document.getElementById('text-initial').classList.add('hide');
+         document.getElementById('text-standard').classList.add('hide');
+         const closingText = document.getElementById('text-closing');
+         closingText.classList.remove('hide');
+         closingText.classList.add('active');
+         if(finalResult) document.getElementById('result-subtitle').innerHTML = `Analiz Sonucu:<br><strong style="font-size:1.5rem; color:#d0bcff">${finalResult}</strong>`;
+         document.getElementById('optionsContainer').style.display = 'none';
+         document.querySelector('.closing').classList.remove('hide');
+         document.querySelector('.closing video').play().catch(e => console.log(e));
+      }
+
+      function updateProgressBar(video) {
+          const progressBar = document.getElementById('progressBar');
+          if (video.duration && !isNaN(video.duration)) {
+              const percentage = (video.currentTime / video.duration) * 100;
+              progressBar.style.width = percentage + '%';
+          } else {
+              progressBar.style.width = '0%';
+          }
+      }
+
+      function playStageVideo(stage, type, finalResult) {
+         document.getElementById('stageIndicator').innerText = `Aşama: ${stage} / ${totalStages}`;
+         menuShownForCurrentVideo = false;
+         
+         document.querySelectorAll('.videos > div').forEach(d => {
+             const v = d.querySelector('video');
+             if(v) { v.pause(); v.ontimeupdate = null; v.onended = null; }
+             if(!d.classList.contains('play-overlay') && !d.classList.contains('menu') && !d.classList.contains('progress-badge') && !d.classList.contains('progress-container')) {
+                 d.classList.add('hide'); d.classList.remove('active');
+             }
+         });
+
+         const className = type === 'Kedi' ? 'cat' : 'dog';
+         const videoDiv = document.querySelector(`.${className}.stage-${stage}`);
+         
+         if(videoDiv) {
+             videoDiv.classList.remove('hide');
+             videoDiv.classList.add('active');
+             const vid = videoDiv.querySelector('video');
+             vid.currentTime = 0; 
+             updateProgressBar(vid);
+
+             vid.play().catch(error => console.log("Auto-play blocked:", error));
+
+             vid.ontimeupdate = () => {
+                 updateProgressBar(vid);
+                 if (isNaN(vid.duration) || vid.duration === Infinity) return;
+                 
+                 let triggerTime = vid.duration * 0.85; 
+                 if (vid.duration > 20) triggerTime = 15;
+                 const minWatchTime = Math.min(vid.duration - 0.5, 3);
+
+                 if (vid.currentTime > triggerTime && vid.currentTime > minWatchTime && !menuShownForCurrentVideo && stage < totalStages) {
+                     showMenu(false);
+                 }
+             };
+
+             vid.onended = () => {
+                 if(stage < totalStages) showMenu(false);
+                 else showClosing(finalResult);
+             };
+         }
+      }
+
+      function startVideoFlow() {
+          document.getElementById('mainPlayBtn').style.display = 'none';
+          const initialVideo = document.querySelector('.initial video');
+          initialVideo.currentTime = 0;
+          initialVideo.play().catch(e => console.log(e));
+          menuShownForCurrentVideo = false;
+          
+          initialVideo.ontimeupdate = () => {
+              updateProgressBar(initialVideo);
+              if (initialVideo.currentTime > 3 && !menuShownForCurrentVideo) showMenu(true);
+          };
+      }
+
+      window.closeRestartDialog = closeRestartDialog;
+      
+      window.confirmRestart = async () => {
+          closeRestartDialog();
+          if(window.resetUserProgress) await window.resetUserProgress();
+          // RELOAD SAYFAYI YENİLER VE DEĞİŞKENLERİ SIFIRLAR
+          window.location.reload(); 
+      };
+      
+      window.makeChoice = (type) => {
+         if (isChoiceProcessing) return;
+         isChoiceProcessing = true;
+         document.querySelectorAll('.choice-card').forEach(card => card.classList.add('disabled'));
+
+         if (type === 'Kedi') catCount++;
+         if (type === 'Köpek') dogCount++;
+         currentStage++;
+
+         let finalResult = null;
+         if (currentStage === totalStages) {
+             if (catCount > dogCount) finalResult = "Kedi İnsanı";
+             else if (dogCount > catCount) finalResult = "Köpek İnsanı";
+             else finalResult = "Kararsız";
+         }
+
+         if (typeof window.dbRecord === 'function') window.dbRecord(currentStage, type, finalResult);
+
+         document.getElementById('menuOverlay').classList.remove('visible');
+         
+         setTimeout(() => {
+             if (currentStage <= totalStages) playStageVideo(currentStage, type, finalResult);
+             else showClosing(finalResult);
+         }, 300);
+      };
+
       document.addEventListener('DOMContentLoaded', () => {
-        // Core DOM elements
-        const videosContainer = document.querySelector('.videos')
-        const menu = document.querySelector('.menu')
-        const menuOptions = menu.querySelector('.options')
-        const playButton = document.querySelector('.play')
-
-        // Video state management
-        const state = {
-          hasNextVideo: false,
-          currentVideoIndex: 0
-        }
-
-        // Video Controller Class
-        class VideoController {
-          // Play a single video with optional loop
-          static async playVideo(videoContainer, loop = false) {
-            // Cleanup previous video instance
-            const lastActive = videosContainer.querySelector('.active')
-            if (lastActive) {
-              lastActive.classList.remove('active')
-              lastActive.style.display = 'none'
-            }
-
-            // Setup new video instance
-            videoContainer.style.display = 'block'
-            videoContainer.classList.add('active')
-
-            const video = videoContainer.querySelector('video')
-            video.preload = 'auto'
-            await video.load()
-
-            try {
-              await video.play()
-            } catch (error) {
-              console.error('Video playback failed:', error)
-            }
-
-            video.loop = loop
-            return video
-          }
-
-          // Handle video sequence playback
-          static async showVideos(index, videos) {
-            // Update video state
-            state.hasNextVideo = index < videos.length - 1
-            state.currentVideoIndex = index
-            menu.style.display = 'none'
-
-            try {
-              const video = await VideoController.playVideo(videos[index])
-
-              // Preload next video when current video is 70% complete
-              video.addEventListener('timeupdate', () => {
-                const currentTime = (video.currentTime / video.duration) * 100
-
-                if (state.hasNextVideo && currentTime > 70) {
-                  const nextVideo = videos[index + 1].querySelector('video')
-                  if (nextVideo) {
-                    nextVideo.preload = 'auto'
-                  }
-                }
-              })
-
-              // Handle video completion
-              video.addEventListener('ended', () => {
-                if (state.hasNextVideo) {
-                  VideoController.showVideos(index + 1, videos)
-                } else {
-                  MenuController.playClosingMenu()
-                }
-              })
-            } catch (error) {
-              console.error('Error in video sequence:', error)
-            }
-          }
-        }
-
-        // Menu Controller Class
-        class MenuController {
-          // Display initial menu with looped background video
-          static async playInitialMenu() {
-            await VideoController.playVideo(
-              videosContainer.querySelector('.initial'),
-              true
-            )
-
-            setTimeout(() => {
-              menu.style.display = 'block'
-              menu.querySelector('.initial').style.display = 'block'
-              menuOptions.style.display = 'block'
-            }, 1000)
-          }
-
-          // Display closing menu with looped background video
-          static async playClosingMenu() {
-            await VideoController.playVideo(
-              videosContainer.querySelector('.closing'),
-              true
-            )
-
-            menu.querySelector('.initial').style.display = 'none'
-
-            setTimeout(() => {
-              menu.style.display = 'block'
-              menu.querySelector('.closing').style.display = 'block'
-              menuOptions.style.display = 'block'
-            }, 1000)
-          }
-        }
-
-        // Event Handlers
-        playButton.addEventListener('click', () => {
-          playButton.style.display = 'none'
-          MenuController.playInitialMenu()
-        })
-
-        // Cat video sequence handler
-        document.getElementById('cat-person').addEventListener('click', () => {
-          VideoController.showVideos(0, [
-            ...document.getElementsByClassName('cat')
-          ])
-        })
-
-        // Dog video sequence handler
-        document.getElementById('dog-person').addEventListener('click', () => {
-          VideoController.showVideos(0, [
-            ...document.getElementsByClassName('dog')
-          ])
-        })
-      })
+         document.getElementById('mainPlayBtn').addEventListener('click', async () => {
+             if (window.currentUserData && window.currentUserData.choice) showRestartDialog();
+             else startVideoFlow();
+         });
+      });
     </script>
   </body>
 </html>

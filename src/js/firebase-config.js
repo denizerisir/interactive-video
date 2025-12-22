@@ -1,6 +1,7 @@
 // Import Firebase modules
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'
 import { getAuth } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
+import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
 import config from './config.js'
 
 // Firebase configuration
@@ -14,9 +15,9 @@ const firebaseConfig = {
   measurementId: 'G-RX7ZCT9NPG'
 }
 
-// Initialize Firebase and Auth
+// Initialize Firebase
 const app = initializeApp(firebaseConfig)
 const auth = getAuth(app)
+const db = getFirestore(app)
 
-// Export auth for use in other modules
-export { auth }
+export { auth, db }
