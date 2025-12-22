@@ -9,10 +9,36 @@
       document.documentElement.style.display = 'none'
       window.currentUserData = null;
 
+      // --- SESSION TIMEOUT LOGIC ---
+      const TIMEOUT_DURATION = 15 * 60 * 1000; // 15 Dakika
+      let sessionTimer;
+
+      const resetSessionTimer = () => {
+          if (!auth.currentUser) return; // Sadece giriş yapmış kullanıcılar için
+          
+          clearTimeout(sessionTimer);
+          sessionTimer = setTimeout(async () => {
+              try {
+                  await signOut(auth);
+                  alert("Oturumunuz 15 dakika hareketsiz kaldığı için güvenlik nedeniyle sonlandırıldı.");
+                  window.location.replace('login.html');
+              } catch (error) {
+                  console.error("Logout error:", error);
+              }
+          }, TIMEOUT_DURATION);
+      };
+
+      // Aktivite algılayıcılar
+      ['click', 'mousemove', 'keypress', 'scroll', 'touchstart'].forEach(evt => {
+          document.addEventListener(evt, resetSessionTimer, { passive: true });
+      });
+      // -----------------------------
+
       onAuthStateChanged(auth, async (user) => {
         if (!user) {
           window.location.replace('login.html')
         } else {
+          resetSessionTimer(); // Sayaç başlat
           try {
               const userDoc = await getDoc(doc(db, "users", user.uid));
               if (userDoc.exists()) {
@@ -229,7 +255,7 @@
 
         <div class="progress-container"><div class="progress-bar" id="progressBar"></div></div>
 
-        <!-- Videos (Added playsinline for iOS, preload for performance) -->
+        <!-- Videos -->
         <div class="active initial">
           <video muted playsinline webkit-playsinline preload="metadata">
             <source src="./src/videos/video-sky.mp4" type="video/mp4" />
@@ -466,7 +492,6 @@
       window.confirmRestart = async () => {
           closeRestartDialog();
           if(window.resetUserProgress) await window.resetUserProgress();
-          // RELOAD SAYFAYI YENİLER VE DEĞİŞKENLERİ SIFIRLAR
           window.location.reload(); 
       };
       

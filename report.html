@@ -59,6 +59,25 @@
         import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'
         import { collection, getDocs, query, doc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'
 
+        // --- SESSION TIMEOUT LOGIC ---
+        const TIMEOUT_DURATION = 15 * 60 * 1000;
+        let sessionTimer;
+        
+        const resetSessionTimer = () => {
+            if (!auth.currentUser) return;
+            clearTimeout(sessionTimer);
+            sessionTimer = setTimeout(async () => {
+                await signOut(auth);
+                alert("Oturumunuz 15 dakika hareketsiz kaldığı için sonlandırıldı.");
+                window.location.replace('login.html');
+            }, TIMEOUT_DURATION);
+        };
+        
+        ['click', 'mousemove', 'keypress', 'scroll', 'touchstart'].forEach(evt => {
+            document.addEventListener(evt, resetSessionTimer, { passive: true });
+        });
+        // -----------------------------
+
         window.approveUser = async (userId) => {
             if(!confirm("Kullanıcıyı onaylıyor musunuz?")) return;
             try {
@@ -73,6 +92,7 @@
 
         onAuthStateChanged(auth, async (user) => {
             if (!user) { window.location.replace('login.html'); return; }
+            resetSessionTimer(); // Sayaç başlat
             try {
                 const userDocSnap = await getDoc(doc(db, "users", user.uid));
                 if (!userDocSnap.exists() || userDocSnap.data().type !== 'Admin') {
