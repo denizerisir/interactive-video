@@ -1,0 +1,449 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAuth } from '../contexts/AuthContext'
+import { recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
+import SurveyForm from './SurveyForm'
+
+const VideoPlayer = ({ toggleTheme, isDark }) => {
+  const { currentUser, userData } = useAuth()
+
+  // Video progress tracking
+  const [currentStage, setCurrentStage] = useState(0)
+  const [catCount, setCatCount] = useState(0)
+  const [dogCount, setDogCount] = useState(0)
+  const [finalResult, setFinalResult] = useState(null)
+
+  // UI state
+  const [showMenu, setShowMenu] = useState(false)
+  const [showFinal, setShowFinal] = useState(false)
+  const [showSurvey, setShowSurvey] = useState(false)
+  const [surveyCompleted, setSurveyCompleted] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [showRestartDialog, setShowRestartDialog] = useState(false)
+  const [showResumeDialog, setShowResumeDialog] = useState(false)
+
+  // Video progress
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0)
+  const [videoDuration, setVideoDuration] = useState(0)
+
+  // Survey data
+  const [surveyData, setSurveyData] = useState({})
+
+  const videoRef = useRef(null)
+  const VIDEO_STAGES = 5
+  const SURVEY_STAGES = 3
+  // Tüm akış: 5 video + 3 anket + 1 tamamlandı aşaması
+  const TOTAL_STAGES = VIDEO_STAGES + SURVEY_STAGES + 1
+
+  // Sayfa yüklendiğinde, eğer devam edebilecek bir video session varsa dialogu göster
+  useEffect(() => {
+    if (userData?.videoProgress) {
+      const { currentStage, status } = userData.videoProgress
+      // Eğer tamamlandıysa (5/5), restart seçeneğini göster
+      if (status === 'completed' && currentStage === VIDEO_STAGES) {
+        setShowRestartDialog(true)
+      }
+      // Eğer yarıda kalmışsa (1-4), resume seçeneğini göster
+      else if (status === 'in-progress' && currentStage > 0 && currentStage < VIDEO_STAGES) {
+        setShowResumeDialog(true)
+      }
+    } else if (userData?.choice) {
+      // Eski format (tamamlanan) - restart göster
+      setShowRestartDialog(true)
+    }
+  }, [userData])
+
+  const handleStart = async () => {
+    if (userData?.choice && !showRestartDialog) {
+      setShowRestartDialog(true)
+      return
+    }
+
+    setIsPlaying(true)
+    setShowRestartDialog(false)
+    playVideo('intro')
+  }
+
+  const confirmRestart = async () => {
+    if (currentUser) {
+      await resetUserProgress(currentUser.uid)
+    }
+    setCurrentStage(0)
+    setCatCount(0)
+    setDogCount(0)
+    setShowMenu(false)
+    setShowFinal(false)
+    setShowSurvey(false)
+    setSurveyCompleted(false)
+    setIsPlaying(true)
+    setFinalResult(null)
+    setShowRestartDialog(false)
+    setSurveyData({})
+    playVideo('intro')
+  }
+
+  const handleResumeFromProgress = () => {
+    // Kaydedilen ilerlemeden devam et
+    if (userData?.videoProgress) {
+      const { currentStage: savedStage, catCount: savedCat, dogCount: savedDog, finalResult: savedResult } = userData.videoProgress
+      setCurrentStage(savedStage)
+      setCatCount(savedCat)
+      setDogCount(savedDog)
+      if (savedResult) setFinalResult(savedResult)
+    }
+    setShowResumeDialog(false)
+    setIsPlaying(true)
+    setShowMenu(true) // Seçim menüsünü göster
+  }
+
+  const handleRestartFromProgress = async () => {
+    // Baştan başla
+    if (currentUser) {
+      await resetUserProgress(currentUser.uid)
+    }
+    setCurrentStage(0)
+    setCatCount(0)
+    setDogCount(0)
+    setShowMenu(false)
+    setShowFinal(false)
+    setShowSurvey(false)
+    setSurveyCompleted(false)
+    setIsPlaying(true)
+    setFinalResult(null)
+    setShowResumeDialog(false)
+    setSurveyData({})
+    playVideo('intro')
+  }
+
+  const playVideo = useCallback((type) => {
+    if (!videoRef.current) return
+
+    const videoMap = {
+      intro: '/videos/video-sky.mp4',
+      cat: '/videos/video-cat.mp4',
+      dog: '/videos/video-dog.mp4',
+      cat2: '/videos/video-cat-2.mp4',
+      dog2: '/videos/video-dog-2.mp4',
+    }
+
+    videoRef.current.src = videoMap[type] || videoMap.intro
+    videoRef.current.play()
+  }, [])
+
+  const makeChoice = useCallback(async (choice) => {
+    const newStage = currentStage + 1
+    const newCatCount = catCount + (choice === 'Kedi' ? 1 : 0)
+    const newDogCount = dogCount + (choice === 'Köpek' ? 1 : 0)
+
+    let newFinalResult = null
+    if (newStage === VIDEO_STAGES) {
+      if (newCatCount > newDogCount) newFinalResult = 'Kedi İnsanı'
+      else if (newDogCount > newCatCount) newFinalResult = 'Köpek İnsanı'
+      else newFinalResult = 'Kararsız'
+    }
+
+    if (currentUser) {
+      await recordChoice(currentUser.uid, newStage, choice, newFinalResult)
+
+      // Video ilerleme bilgisini kaydet
+      const status = newStage === VIDEO_STAGES ? 'completed' : 'in-progress'
+      await saveVideoProgress(currentUser.uid, {
+        currentStage: newStage,
+        catCount: newCatCount,
+        dogCount: newDogCount,
+        finalResult: newFinalResult,
+        status,
+      })
+    }
+
+    setCurrentStage(newStage)
+    setCatCount(newCatCount)
+    setDogCount(newDogCount)
+    setShowMenu(false)
+    setShowFinal(newStage === VIDEO_STAGES)
+    setShowSurvey(false)
+    setFinalResult(newFinalResult)
+
+    if (newStage < VIDEO_STAGES) {
+      const videoType = choice === 'Kedi'
+        ? (newStage % 2 === 0 ? 'cat2' : 'cat')
+        : (newStage % 2 === 0 ? 'dog2' : 'dog')
+      playVideo(videoType)
+    }
+  }, [currentStage, catCount, dogCount, currentUser, VIDEO_STAGES, playVideo])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+
+    const handleTimeUpdate = () => {
+      if (!video.duration || isNaN(video.duration)) return
+
+      // Update progress bar
+      setVideoCurrentTime(video.currentTime)
+      setVideoDuration(video.duration)
+
+      const triggerTime = video.duration > 20 ? 15 : video.duration * 0.85
+      const minWatchTime = Math.min(video.duration - 0.5, 3)
+
+      if (
+        video.currentTime > triggerTime &&
+        video.currentTime > minWatchTime &&
+        !showMenu &&
+        currentStage < VIDEO_STAGES &&
+        isPlaying
+      ) {
+        setShowMenu(true)
+      }
+    }
+
+    const handleLoadedMetadata = () => {
+      setVideoDuration(video.duration)
+    }
+
+    const handleEnded = () => {
+      if (currentStage < VIDEO_STAGES && !showMenu) {
+        setShowMenu(true)
+      } else if (currentStage === VIDEO_STAGES) {
+        setShowSurvey(true)
+      }
+    }
+
+    video.addEventListener('timeupdate', handleTimeUpdate)
+    video.addEventListener('loadedmetadata', handleLoadedMetadata)
+    video.addEventListener('ended', handleEnded)
+
+    return () => {
+      video.removeEventListener('timeupdate', handleTimeUpdate)
+      video.removeEventListener('loadedmetadata', handleLoadedMetadata)
+      video.removeEventListener('ended', handleEnded)
+    }
+  }, [currentStage, showMenu, isPlaying, VIDEO_STAGES])
+
+  const handleSurveyPageComplete = (pageData) => {
+    const newSurveyData = { ...surveyData, ...pageData }
+    setSurveyData(newSurveyData)
+
+    const newStage = currentStage + 1
+
+    if (newStage === TOTAL_STAGES) {
+      // Son aşama - anketi kaydet
+      setCurrentStage(newStage)
+      setShowSurvey(false)
+      setShowFinal(true)
+      setSurveyCompleted(true)
+    } else {
+      // Bir sonraki anket sayfasına geç
+      setCurrentStage(newStage)
+    }
+  }
+
+  return (
+    <div className="relative w-full max-w-5xl aspect-video bg-black rounded-md3-large overflow-hidden shadow-2xl">
+      {/* Progress Badge */}
+      <div className="absolute top-4 left-4 z-20 bg-black/60 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2">
+        <span className="material-symbols-rounded text-base">timelapse</span>
+        <span>
+          {currentStage === 0 && 'Giriş'}
+          {currentStage > 0 && currentStage <= VIDEO_STAGES && `Video Aşama: ${currentStage} / ${VIDEO_STAGES}`}
+          {currentStage > VIDEO_STAGES && currentStage < TOTAL_STAGES && `Anket Aşama: ${currentStage - VIDEO_STAGES} / ${SURVEY_STAGES}`}
+          {currentStage === TOTAL_STAGES && 'Tamamlandı'}
+        </span>
+      </div>
+
+      {/* Video Element */}
+      <video
+        ref={videoRef}
+        className="w-full h-full object-cover"
+        playsInline
+        preload="metadata"
+      />
+
+      {/* Progress Bar */}
+      {isPlaying && videoDuration > 0 && (
+        <div className="absolute bottom-0 left-0 w-full h-1 bg-black/40 z-10">
+          <div
+            className="h-full bg-primary-light transition-all duration-100"
+            style={{ width: `${(videoCurrentTime / videoDuration) * 100}%` }}
+          />
+        </div>
+      )}
+
+      {/* Start Button */}
+      {!isPlaying && !showRestartDialog && (
+        <div className="absolute inset-0 bg-black/40 flex items-center justify-center cursor-pointer" onClick={handleStart}>
+          <div className="w-20 h-20 bg-primary-light rounded-full flex items-center justify-center hover:scale-110 transition-transform">
+            <span className="material-symbols-rounded text-5xl text-primary-dark">play_arrow</span>
+          </div>
+        </div>
+      )}
+
+      {/* Menu Overlay */}
+      {showMenu && !showFinal && (
+        <div className="absolute inset-0 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center z-30 text-white">
+          <h3 className="text-2xl font-medium mb-2">
+            {currentStage === 0 ? 'Merhaba! Deneyimize hoş geldiniz.' : 'Sıradaki aşama için seçiminiz?'}
+          </h3>
+          <h4 className="text-lg text-gray-300 mb-8">Bir sonraki videoda görmek istediğinizi seçin:</h4>
+
+          <div className="flex gap-6 flex-wrap justify-center">
+            <button
+              onClick={() => makeChoice('Kedi')}
+              className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+            >
+              <span className="material-symbols-rounded text-5xl">pets</span>
+              <span className="text-lg font-medium">Kedi</span>
+            </button>
+            <button
+              onClick={() => makeChoice('Köpek')}
+              className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+            >
+              <span className="material-symbols-rounded text-5xl">sound_detection_dog_barking</span>
+              <span className="text-lg font-medium">Köpek</span>
+            </button>
+            {currentStage === VIDEO_STAGES && !showFinal && (
+              <button
+                onClick={() => {
+                  setShowFinal(true)
+                  setShowMenu(false)
+                }}
+                className="bg-primary hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+              >
+                <span className="material-symbols-rounded text-5xl">assignment</span>
+                <span className="text-lg font-medium">Ankete Geç</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Final Result */}
+      {showFinal && finalResult && (
+        <div className="absolute inset-0 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center z-30 text-white">
+          <h3 className="text-3xl font-medium mb-2">
+            {surveyCompleted ? 'Teşekkürler!' : 'Deney Tamamlandı!'}
+          </h3>
+          <h4 className="text-xl text-gray-300 mb-4">
+            {surveyCompleted ? 'Anket başarıyla kaydedildi.' : 'Sonuçlarınız analiz edildi.'}
+          </h4>
+          <div className="text-4xl font-bold text-primary-light mb-8">{finalResult}</div>
+          {surveyCompleted ? (
+            <button
+              onClick={() => window.location.reload()}
+              className="flex items-center gap-2 px-6 py-3 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+            >
+              <span className="material-symbols-rounded">replay</span>
+              <span>Başa Dön</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                setShowFinal(false)
+                setShowSurvey(true)
+                setCurrentStage(VIDEO_STAGES + 1)
+              }}
+              className="flex items-center gap-2 px-6 py-3 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+            >
+              <span className="material-symbols-rounded">assignment</span>
+              <span>Anketi Doldur</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Restart Dialog */}
+      {showRestartDialog && (
+        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-40">
+          <div className="bg-surface-container p-8 rounded-md3-xl max-w-md mx-4 text-white">
+            <div className="text-center mb-4">
+              <span className="material-symbols-rounded text-4xl text-primary-light">history</span>
+            </div>
+            <h3 className="text-2xl font-medium mb-3 text-center">Tekrar Başlat?</h3>
+            <p className="text-gray-300 mb-6 text-center">
+              Bu deneyi daha önce tamamladınız. Yeniden başlamak mevcut sonuçlarınızı sıfırlayacaktır.
+              <br /><br />
+              Devam etmek istiyor musunuz?
+            </p>
+            <div className="flex gap-3 justify-center">
+              <button
+                onClick={() => setShowRestartDialog(false)}
+                className="px-4 py-2 hover:bg-white/10 rounded-full transition"
+              >
+                İptal
+              </button>
+              <button
+                onClick={() => {
+                  // Kullanıcı yeniden başladığında anketi direkt aç
+                  const existingResult = userData?.videoProgress?.finalResult || userData?.choice || finalResult
+                  setShowRestartDialog(false)
+                  setShowMenu(false)
+                  setShowFinal(false)
+                  setFinalResult(existingResult)
+                  setCurrentStage(VIDEO_STAGES + 1)
+                  setShowSurvey(true)
+                }}
+                className="px-4 py-2 bg-primary text-white rounded-full hover:bg-opacity-90 transition"
+              >
+                Ankete Geç
+              </button>
+              <button
+                onClick={confirmRestart}
+                className="px-4 py-2 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+              >
+                Yeniden Başla
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Resume Dialog */}
+      {showResumeDialog && (
+        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-40">
+          <div className="bg-surface-container p-8 rounded-md3-xl max-w-md mx-4 text-white">
+            <div className="text-center mb-4">
+              <span className="material-symbols-rounded text-4xl text-primary-light">play_circle</span>
+            </div>
+            <h3 className="text-2xl font-medium mb-3 text-center">Video Eksik</h3>
+            <p className="text-gray-300 mb-6 text-center">
+              Önceki oturumda {userData?.videoProgress?.currentStage || 0} / {VIDEO_STAGES} aşamayı tamamladınız.
+              <br /><br />
+              Kaldığınız yerden devam etmek mi yoksa baştan başlamak mı istiyorsunuz?
+            </p>
+            <div className="flex gap-3 justify-center">
+              <button
+                onClick={handleRestartFromProgress}
+                className="px-4 py-2 hover:bg-white/10 rounded-full transition"
+              >
+                Baştan Başla
+              </button>
+              <button
+                onClick={handleResumeFromProgress}
+                className="px-4 py-2 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+              >
+                Devam Et
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Survey Overlay */}
+      {showSurvey && currentStage > VIDEO_STAGES && (
+        <div className="absolute inset-0 bg-white overflow-y-auto z-50">
+          <div className="min-h-full flex items-center justify-center p-4">
+            <SurveyForm
+              currentStage={currentStage}
+              videoStages={VIDEO_STAGES}
+              surveyData={surveyData}
+              onPageComplete={handleSurveyPageComplete}
+              finalResult={finalResult}
+              currentUser={currentUser}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default VideoPlayer
