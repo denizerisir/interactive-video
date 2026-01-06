@@ -186,56 +186,56 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const getQuestionIcon = (text) => {
     const lower = (text || '').toLowerCase()
-    
+
     // Hayvanlar
     if (lower.includes('kedi')) return 'pets'
     if (lower.includes('köpek') || lower.includes('kopek') || lower.includes('dog') || lower.includes('avi')) return 'sound_detection_dog_barking'
     if (lower.includes('kuş') || lower.includes('bird')) return 'auto_awesome_motion'
     if (lower.includes('balık') || lower.includes('fish')) return 'water'
     if (lower.includes('hayvan') || lower.includes('animal')) return 'cruelty_free'
-    
+
     // Görsel/Video
     if (lower.includes('blender') || lower.includes('modelleme') || lower.includes('3d')) return 'movie'
     if (lower.includes('film') || lower.includes('sinema') || lower.includes('video') || lower.includes('çekim') || lower.includes('kamera')) return 'theaters'
     if (lower.includes('resim') || lower.includes('image') || lower.includes('picture') || lower.includes('tasarım') || lower.includes('çizim')) return 'image'
     if (lower.includes('renk') || lower.includes('palet')) return 'palette'
-    
+
     // Müzik/Ses
     if (lower.includes('müzik') || lower.includes('music') || lower.includes('şarkı') || lower.includes('melodi')) return 'music_note'
     if (lower.includes('gitar') || lower.includes('piyano') || lower.includes('enstrüman') || lower.includes('ritim')) return 'piano'
     if (lower.includes('ses') || lower.includes('podcast') || lower.includes('dinle') || lower.includes('audio')) return 'radio'
-    
+
     // Eğitim/Bilgi
     if (lower.includes('kitap') || lower.includes('book') || lower.includes('okuma') || lower.includes('read') || lower.includes('kütüphane')) return 'library_books'
     if (lower.includes('öğren') || lower.includes('dersi') || lower.includes('ders') || lower.includes('eğitim') || lower.includes('sınıf')) return 'school'
     if (lower.includes('matematik') || lower.includes('sayı') || lower.includes('hesap') || lower.includes('formül')) return 'calculate'
     if (lower.includes('yazı') || lower.includes('metin') || lower.includes('belge') || lower.includes('paragraf')) return 'article'
     if (lower.includes('sözlük') || lower.includes('tanım') || lower.includes('anlam')) return 'dictionary'
-    
+
     // Oyun/Eğlence
     if (lower.includes('oyun') || lower.includes('game') || lower.includes('play') || lower.includes('eğlence')) return 'sports_esports'
     if (lower.includes('jimnastik') || lower.includes('fitness') || lower.includes('spor') || lower.includes('antrenman') || lower.includes('egzersiz') || lower.includes('yoga')) return 'sports_soccer'
     if (lower.includes('baş') || lower.includes('buz') || lower.includes('kızak') || lower.includes('kayak')) return 'downhill_skiing'
-    
+
     // Yemek/Pişirme
     if (lower.includes('yemek') || lower.includes('pişirme') || lower.includes('aşçılık') || lower.includes('tarif') || lower.includes('mutfak')) return 'restaurant'
     if (lower.includes('pasta') || lower.includes('kek') || lower.includes('tatlı') || lower.includes('pasta')) return 'cake'
-    
+
     // Sağlık
     if (lower.includes('sağlık') || lower.includes('tıp') || lower.includes('doktor') || lower.includes('iyileşme') || lower.includes('tedavi')) return 'health_and_safety'
     if (lower.includes('kalp') || lower.includes('nabız')) return 'favorite'
-    
+
     // Teknoloji
     if (lower.includes('bilgisayar') || lower.includes('kod') || lower.includes('yazılım') || lower.includes('program') || lower.includes('teknoloji')) return 'computer'
     if (lower.includes('telefon') || lower.includes('mobil') || lower.includes('uygulama')) return 'smartphone'
     if (lower.includes('robot') || lower.includes('yapay')) return 'smart_toy'
-    
+
     // Doğa
     if (lower.includes('ağaç') || lower.includes('bitki') || lower.includes('çiçek') || lower.includes('yaprak')) return 'eco'
     if (lower.includes('güneş') || lower.includes('aya') || lower.includes('yıldız') || lower.includes('gök')) return 'light_mode'
     if (lower.includes('bulut') || lower.includes('yağmur') || lower.includes('hava') || lower.includes('rüzgar')) return 'cloud'
     if (lower.includes('su') || lower.includes('nehir') || lower.includes('deniz') || lower.includes('göl')) return 'water_drop'
-    
+
     // Varsayılan
     return 'check_circle'
   }
