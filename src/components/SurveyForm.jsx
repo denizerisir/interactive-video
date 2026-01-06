@@ -1,29 +1,54 @@
-import { memo, useEffect, useState } from 'react'
-import { saveSurveyData } from '../services/database.service.js'
+import { memo, useEffect, useMemo, useState } from 'react'
+import { getSurveyConfig, saveSurveyResponse } from '../services/database.service.js'
 
-const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete, finalResult, currentUser }) => {
+const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete, finalResult, currentUser, userData, onSurveyStageCountChange }) => {
   // currentStage - videoStages = anket sayfası (1, 2, veya 3)
+  const [customSurvey, setCustomSurvey] = useState(null)
+  const [isDynamicSurvey, setIsDynamicSurvey] = useState(false)
+
   const surveyPage = currentStage - videoStages
 
   const [formData, setFormData] = useState({
-    // Demografik Bilgiler
     name: '',
     age: '',
     education: '',
     income: '',
-
-    // Likert Soruları (1-5: HİÇ KATILMIYORUM -> TAMAMEN KATILIYORUM)
     likert1: '',
     likert2: '',
     likert3: '',
     likert4: '',
     likert5: '',
-
-    // Açık Uçlu Sorular
     openQuestion1: '',
     openQuestion2: '',
     openQuestion3: '',
   })
+
+  const [dynamicAnswers, setDynamicAnswers] = useState({})
+
+  // Survey config yükle
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const config = await getSurveyConfig()
+        if (config?.published && Array.isArray(config.questions) && config.questions.length) {
+          setCustomSurvey(config)
+          setIsDynamicSurvey(true)
+          onSurveyStageCountChange?.(1)
+          const initial = {}
+          config.questions.forEach((q, idx) => {
+            const id = q.id || `q_${idx + 1}`
+            initial[id] = ''
+          })
+          setDynamicAnswers(initial)
+        } else {
+          onSurveyStageCountChange?.(3)
+        }
+      } catch (error) {
+        onSurveyStageCountChange?.(3)
+      }
+    }
+    load()
+  }, [onSurveyStageCountChange])
 
   // Önceki survey data'yı yükle
   useEffect(() => {
@@ -68,6 +93,22 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     }
   }
 
+  const dynamicQuestions = useMemo(() => (customSurvey?.questions || []).map((q, idx) => ({
+    ...q,
+    id: q.id || `q_${idx + 1}`,
+  })), [customSurvey])
+
+  const validateDynamic = () => {
+    const newErrors = {}
+    dynamicQuestions.forEach((q) => {
+      if (q.required && !String(dynamicAnswers[q.id] || '').trim()) {
+        newErrors[q.id] = 'Zorunlu'
+      }
+    })
+    setErrors(newErrors)
+    return Object.keys(newErrors).length === 0
+  }
+
   const validatePage = (page) => {
     const newErrors = {}
 
@@ -95,7 +136,36 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     return Object.keys(newErrors).length === 0
   }
 
+  const handleSubmitDynamic = async () => {
+    if (!validateDynamic()) return
+
+    try {
+      if (!currentUser?.uid) {
+        alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
+        return
+      }
+      const payload = {
+        answers: dynamicAnswers,
+        surveyVersion: customSurvey?.publishedAt || 'dynamic',
+      }
+      await saveSurveyResponse({
+        surveyId: customSurvey?.id || 'current',
+        userId: currentUser.uid,
+        response: payload,
+        userMeta: { email: currentUser.email, type: userData?.type },
+      })
+      onPageComplete(payload)
+    } catch (error) {
+      console.error('Dynamic survey save error:', error)
+      alert(`Anket kaydedilirken hata: ${error.message}`)
+    }
+  }
+
   const handleNext = async () => {
+    if (isDynamicSurvey) {
+      return handleSubmitDynamic()
+    }
+
     if (!validatePage(surveyPage)) return
 
     let pageData = {}
@@ -131,9 +201,16 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           return
         }
 
-        console.log('Survey data to save:', { uid: currentUser.uid, data: completeData })
-        await saveSurveyData(currentUser.uid, completeData)
-        console.log('Survey data saved successfully')
+        const responsePayload = {
+          answers: completeData,
+          finalResult: finalResult || null,
+        }
+
+        await saveSurveyResponse({
+          userId: currentUser.uid,
+          response: responsePayload,
+          userMeta: { email: currentUser.email, type: userData?.type },
+        })
       } catch (error) {
         console.error('Error saving survey:', error)
         alert(`Anket kaydedilirken hata: ${error.message}`)
@@ -160,6 +237,94 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       openQuestion3: '',
     })
     setErrors({})
+  }
+
+  // Dinamik anket görünümü
+  if (isDynamicSurvey) {
+    return (
+      <div className="w-full max-w-4xl mx-auto bg-surface rounded-md3-extra-large shadow-2xl overflow-hidden">
+        <div className="bg-gradient-to-r from-primary to-primary-dark text-on-primary p-8">
+          <div className="flex items-center gap-3 mb-4">
+            <span className="material-symbols-rounded text-4xl">assignment</span>
+            <div>
+              <h2 className="text-3xl font-bold">Anket</h2>
+              <p className="text-sm text-primary-light mt-1">Yayınlanan dinamik anket</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-8 bg-surface-container-low">
+          <div className="space-y-6">
+            {dynamicQuestions.map((q) => (
+              <div key={q.id} className={`bg-surface-container rounded-md3-large p-6 border-2 ${errors[q.id] ? 'border-error' : 'border-transparent'}`}>
+                <label className="block text-base font-medium text-on-surface mb-3 flex items-center gap-2">
+                  <span className="material-symbols-rounded text-xl">help</span>
+                  {q.label} {q.required && <span className="text-error">*</span>}
+                </label>
+
+                {['text'].includes(q.type) && (
+                  <input
+                    type="text"
+                    value={dynamicAnswers[q.id] || ''}
+                    onChange={(e) => setDynamicAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
+                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
+                    placeholder={q.placeholder || ''}
+                  />
+                )}
+
+                {['number'].includes(q.type) && (
+                  <input
+                    type="number"
+                    value={dynamicAnswers[q.id] || ''}
+                    onChange={(e) => setDynamicAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
+                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
+                    placeholder={q.placeholder || ''}
+                  />
+                )}
+
+                {['multitext'].includes(q.type) && (
+                  <textarea
+                    value={dynamicAnswers[q.id] || ''}
+                    onChange={(e) => setDynamicAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
+                    rows="5"
+                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none resize-none"
+                    placeholder={q.placeholder || ''}
+                  />
+                )}
+
+                {['select', 'dropdown'].includes(q.type) && (
+                  <select
+                    value={dynamicAnswers[q.id] || ''}
+                    onChange={(e) => setDynamicAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
+                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
+                  >
+                    <option value="">Seçiniz</option>
+                    {(q.options || []).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                )}
+
+                {errors[q.id] && <p className="text-error text-sm mt-2 flex items-center gap-1">
+                  <span className="material-symbols-rounded text-base">error</span>
+                  {errors[q.id]}
+                </p>}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end items-center mt-8 pt-6 border-t-2 border-outline-variant">
+            <button
+              onClick={handleSubmitDynamic}
+              className="px-8 py-3 bg-primary text-on-primary rounded-md3-full hover:bg-primary-dark transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg"
+            >
+              <span className="material-symbols-rounded">check_circle</span>
+              <span>Gönder</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

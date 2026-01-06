@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
 import SurveyForm from './SurveyForm'
 
-const VideoPlayer = ({ toggleTheme, isDark }) => {
+const VideoPlayer = memo(({ toggleTheme, isDark }) => {
   const { currentUser, userData } = useAuth()
 
   // Video progress tracking
@@ -28,29 +28,52 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
   // Survey data
   const [surveyData, setSurveyData] = useState({})
 
+  // Dynamic video/survey config
+  const [videoStages, setVideoStages] = useState(5)
+  const [surveyStageCount, setSurveyStageCount] = useState(3)
+
   const videoRef = useRef(null)
-  const VIDEO_STAGES = 5
-  const SURVEY_STAGES = 3
-  // Tüm akış: 5 video + 3 anket + 1 tamamlandı aşaması
-  const TOTAL_STAGES = VIDEO_STAGES + SURVEY_STAGES + 1
+  // Tüm akış: dinamik video sayısı + dinamik anket sayısı + 1 tamamlandı aşaması
+  const TOTAL_STAGES = videoStages + surveyStageCount + 1
+
+  // Admin panelden dinamik konfigürasyonu yükle
+  useEffect(() => {
+    const loadConfig = async () => {
+      try {
+        const cfg = await getSurveyConfig()
+        if (cfg?.published && Array.isArray(cfg.videos) && cfg.videos.length) {
+          setVideoStages(cfg.videos.length)
+          setSurveyStageCount(Array.isArray(cfg.questions) ? cfg.questions.length : 3)
+        } else {
+          setVideoStages(5)
+          setSurveyStageCount(3)
+        }
+      } catch (error) {
+        console.error('Video config load error:', error)
+        setVideoStages(5)
+        setSurveyStageCount(3)
+      }
+    }
+    loadConfig()
+  }, [])
 
   // Sayfa yüklendiğinde, eğer devam edebilecek bir video session varsa dialogu göster
   useEffect(() => {
     if (userData?.videoProgress) {
       const { currentStage, status } = userData.videoProgress
-      // Eğer tamamlandıysa (5/5), restart seçeneğini göster
-      if (status === 'completed' && currentStage === VIDEO_STAGES) {
+      // Eğer tamamlandıysa, restart seçeneğini göster
+      if (status === 'completed' && currentStage === videoStages) {
         setShowRestartDialog(true)
       }
-      // Eğer yarıda kalmışsa (1-4), resume seçeneğini göster
-      else if (status === 'in-progress' && currentStage > 0 && currentStage < VIDEO_STAGES) {
+      // Eğer yarıda kalmışsa, resume seçeneğini göster
+      else if (status === 'in-progress' && currentStage > 0 && currentStage < videoStages) {
         setShowResumeDialog(true)
       }
     } else if (userData?.choice) {
       // Eski format (tamamlanan) - restart göster
       setShowRestartDialog(true)
     }
-  }, [userData])
+  }, [userData, videoStages])
 
   const handleStart = async () => {
     if (userData?.choice && !showRestartDialog) {
@@ -135,7 +158,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
     const newDogCount = dogCount + (choice === 'Köpek' ? 1 : 0)
 
     let newFinalResult = null
-    if (newStage === VIDEO_STAGES) {
+    if (newStage === videoStages) {
       if (newCatCount > newDogCount) newFinalResult = 'Kedi İnsanı'
       else if (newDogCount > newCatCount) newFinalResult = 'Köpek İnsanı'
       else newFinalResult = 'Kararsız'
@@ -145,7 +168,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
       await recordChoice(currentUser.uid, newStage, choice, newFinalResult)
 
       // Video ilerleme bilgisini kaydet
-      const status = newStage === VIDEO_STAGES ? 'completed' : 'in-progress'
+      const status = newStage === videoStages ? 'completed' : 'in-progress'
       await saveVideoProgress(currentUser.uid, {
         currentStage: newStage,
         catCount: newCatCount,
@@ -159,17 +182,17 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
     setCatCount(newCatCount)
     setDogCount(newDogCount)
     setShowMenu(false)
-    setShowFinal(newStage === VIDEO_STAGES)
+    setShowFinal(newStage === videoStages)
     setShowSurvey(false)
     setFinalResult(newFinalResult)
 
-    if (newStage < VIDEO_STAGES) {
+    if (newStage < videoStages) {
       const videoType = choice === 'Kedi'
         ? (newStage % 2 === 0 ? 'cat2' : 'cat')
         : (newStage % 2 === 0 ? 'dog2' : 'dog')
       playVideo(videoType)
     }
-  }, [currentStage, catCount, dogCount, currentUser, VIDEO_STAGES, playVideo])
+  }, [currentStage, catCount, dogCount, currentUser, videoStages, playVideo])
 
   useEffect(() => {
     const video = videoRef.current
@@ -189,7 +212,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
         video.currentTime > triggerTime &&
         video.currentTime > minWatchTime &&
         !showMenu &&
-        currentStage < VIDEO_STAGES &&
+        currentStage < videoStages &&
         isPlaying
       ) {
         setShowMenu(true)
@@ -201,9 +224,9 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
     }
 
     const handleEnded = () => {
-      if (currentStage < VIDEO_STAGES && !showMenu) {
+      if (currentStage < videoStages && !showMenu) {
         setShowMenu(true)
-      } else if (currentStage === VIDEO_STAGES) {
+      } else if (currentStage === videoStages) {
         setShowSurvey(true)
       }
     }
@@ -217,7 +240,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
       video.removeEventListener('loadedmetadata', handleLoadedMetadata)
       video.removeEventListener('ended', handleEnded)
     }
-  }, [currentStage, showMenu, isPlaying, VIDEO_STAGES])
+  }, [currentStage, showMenu, isPlaying, videoStages])
 
   const handleSurveyPageComplete = (pageData) => {
     const newSurveyData = { ...surveyData, ...pageData }
@@ -244,8 +267,8 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
         <span className="material-symbols-rounded text-base">timelapse</span>
         <span>
           {currentStage === 0 && 'Giriş'}
-          {currentStage > 0 && currentStage <= VIDEO_STAGES && `Video Aşama: ${currentStage} / ${VIDEO_STAGES}`}
-          {currentStage > VIDEO_STAGES && currentStage < TOTAL_STAGES && `Anket Aşama: ${currentStage - VIDEO_STAGES} / ${SURVEY_STAGES}`}
+          {currentStage > 0 && currentStage <= videoStages && `Video Aşama: ${currentStage} / ${videoStages}`}
+          {currentStage > videoStages && currentStage < TOTAL_STAGES && `Anket Aşama: ${currentStage - videoStages} / ${surveyStageCount}`}
           {currentStage === TOTAL_STAGES && 'Tamamlandı'}
         </span>
       </div>
@@ -339,7 +362,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
               onClick={() => {
                 setShowFinal(false)
                 setShowSurvey(true)
-                setCurrentStage(VIDEO_STAGES + 1)
+                setCurrentStage(videoStages + 1)
               }}
               className="flex items-center gap-2 px-6 py-3 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
             >
@@ -405,7 +428,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
             </div>
             <h3 className="text-2xl font-medium mb-3 text-center">Video Eksik</h3>
             <p className="text-gray-300 mb-6 text-center">
-              Önceki oturumda {userData?.videoProgress?.currentStage || 0} / {VIDEO_STAGES} aşamayı tamamladınız.
+              Önceki oturumda {userData?.videoProgress?.currentStage || 0} / {videoStages} aşamayı tamamladınız.
               <br /><br />
               Kaldığınız yerden devam etmek mi yoksa baştan başlamak mı istiyorsunuz?
             </p>
@@ -433,7 +456,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
           <div className="min-h-full flex items-center justify-center p-4">
             <SurveyForm
               currentStage={currentStage}
-              videoStages={VIDEO_STAGES}
+              videoStages={videoStages}
               surveyData={surveyData}
               onPageComplete={handleSurveyPageComplete}
               finalResult={finalResult}
@@ -444,6 +467,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
       )}
     </div>
   )
-}
+})
 
+VideoPlayer.displayName = 'VideoPlayer'
 export default VideoPlayer

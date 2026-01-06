@@ -1,6 +1,13 @@
 import { collection, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 
+const ACTIVE_SURVEY_ID = 'current'
+
+// Survey config cache to reduce Firebase reads
+let surveyConfigCache = null
+let surveyConfigCacheTime = 0
+const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes
+
 export const recordChoice = async (userId, stage, choice, finalResult) => {
   try {
     const data = {
@@ -80,16 +87,28 @@ export const unapproveUser = async (userId) => {
   }
 }
 
-export const saveSurveyData = async (userId, surveyData) => {
+export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, response, userMeta = {} }) => {
+  if (!userId) throw new Error('userId gerekli')
   try {
+    // responses koleksiyonuna yaz
+    await setDoc(doc(db, 'surveys', surveyId, 'responses', userId), {
+      ...response,
+      userRef: userId,
+      userEmail: userMeta.email || null,
+      userType: userMeta.type || null,
+      submittedAt: serverTimestamp(),
+    }, { merge: true })
+
+    // kullanıcı dokümanına özet bırak
     await setDoc(doc(db, 'users', userId), {
-      survey: {
-        ...surveyData,
+      lastSurveyId: surveyId,
+      surveySummary: {
+        surveyId,
         submittedAt: serverTimestamp(),
       }
     }, { merge: true })
   } catch (error) {
-    console.error('Error saving survey data:', error)
+    console.error('Error saving survey response:', error)
     throw new Error(`Anket kaydedilemedi: ${error.message}`)
   }
 }
@@ -113,9 +132,68 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
 }
 
 export const getSurveyConfig = async () => {
+  const now = Date.now()
+
+  // Return cached config if valid
+  if (surveyConfigCache && now - surveyConfigCacheTime < CACHE_DURATION) {
+    return surveyConfigCache
+  }
+
   const snap = await getDoc(doc(db, 'config', 'survey'))
-  if (!snap.exists()) return null
-  return snap.data()
+  const data = snap.exists() ? snap.data() : null
+
+  // Update cache
+  surveyConfigCache = data
+  surveyConfigCacheTime = now
+
+  return data
+}
+
+export const invalidateSurveyConfigCache = () => {
+  surveyConfigCache = null
+  surveyConfigCacheTime = 0
+}
+
+export const getSurveyResponses = async (surveyId = ACTIVE_SURVEY_ID) => {
+  const responsesQuery = query(collection(db, 'surveys', surveyId, 'responses'))
+  const snapshot = await getDocs(responsesQuery)
+  return snapshot.docs.map((d) => ({ uid: d.id, ...d.data() }))
+}
+
+export const migrateLegacySurveys = async (surveyId = ACTIVE_SURVEY_ID) => {
+  try {
+    const usersSnap = await getDocs(collection(db, 'users'))
+    const migrations = usersSnap.docs.map(async (userDoc) => {
+      const data = userDoc.data()
+      const survey = data.survey
+      if (!survey) return null
+
+      const payload = {
+        answers: survey.answers || survey,
+        finalResult: survey.finalResult || data.choice || null,
+        userRef: userDoc.id,
+        userEmail: data.email || null,
+        userType: data.type || null,
+        submittedAt: survey.submittedAt || serverTimestamp(),
+      }
+
+      await setDoc(doc(db, 'surveys', surveyId, 'responses', userDoc.id), payload, { merge: true })
+      await setDoc(doc(db, 'users', userDoc.id), {
+        lastSurveyId: surveyId,
+        surveySummary: {
+          surveyId,
+          submittedAt: serverTimestamp(),
+        }
+      }, { merge: true })
+
+      return userDoc.id
+    })
+
+    await Promise.all(migrations)
+  } catch (error) {
+    console.error('Error migrating legacy surveys:', error)
+    throw new Error(`Veri taşıma başarısız: ${error.message}`)
+  }
 }
 
 export const saveSurveyConfig = async (config) => {
@@ -123,6 +201,9 @@ export const saveSurveyConfig = async (config) => {
     ...config,
     updatedAt: serverTimestamp(),
   }, { merge: true })
+
+  // Invalidate cache when config changes
+  invalidateSurveyConfigCache()
 }
 
 export const publishSurveyConfig = async (config) => {
@@ -131,4 +212,7 @@ export const publishSurveyConfig = async (config) => {
     published: true,
     publishedAt: serverTimestamp(),
   }, { merge: true })
+
+  // Invalidate cache when config is published
+  invalidateSurveyConfigCache()
 }
