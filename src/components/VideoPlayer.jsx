@@ -1,9 +1,9 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
-import { recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
+import { getSurveyConfig, recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
 import SurveyForm from './SurveyForm'
 
-const VideoPlayer = memo(({ toggleTheme, isDark }) => {
+const VideoPlayer = ({ toggleTheme, isDark }) => {
   const { currentUser, userData } = useAuth()
 
   // Video progress tracking
@@ -27,31 +27,33 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
 
   // Survey data
   const [surveyData, setSurveyData] = useState({})
-
-  // Dynamic video/survey config
-  const [videoStages, setVideoStages] = useState(5)
   const [surveyStageCount, setSurveyStageCount] = useState(3)
 
+  // Dynamic survey/video config
+  const [videoStages, setVideoStages] = useState(5)
+  const [dynamicVideos, setDynamicVideos] = useState([])
+  const [useDynamicVideos, setUseDynamicVideos] = useState(false)
+  const [choiceMade, setChoiceMade] = useState(false)
+
   const videoRef = useRef(null)
-  // Tüm akış: dinamik video sayısı + dinamik anket sayısı + 1 tamamlandı aşaması
   const TOTAL_STAGES = videoStages + surveyStageCount + 1
 
-  // Admin panelden dinamik konfigürasyonu yükle
   useEffect(() => {
     const loadConfig = async () => {
       try {
         const cfg = await getSurveyConfig()
         if (cfg?.published && Array.isArray(cfg.videos) && cfg.videos.length) {
+          setDynamicVideos(cfg.videos)
           setVideoStages(cfg.videos.length)
-          setSurveyStageCount(Array.isArray(cfg.questions) ? cfg.questions.length : 3)
+          setUseDynamicVideos(true)
         } else {
           setVideoStages(5)
-          setSurveyStageCount(3)
+          setUseDynamicVideos(false)
         }
       } catch (error) {
         console.error('Video config load error:', error)
         setVideoStages(5)
-        setSurveyStageCount(3)
+        setUseDynamicVideos(false)
       }
     }
     loadConfig()
@@ -61,11 +63,11 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
   useEffect(() => {
     if (userData?.videoProgress) {
       const { currentStage, status } = userData.videoProgress
-      // Eğer tamamlandıysa, restart seçeneğini göster
+      // Eğer tamamlandıysa (5/5), restart seçeneğini göster
       if (status === 'completed' && currentStage === videoStages) {
         setShowRestartDialog(true)
       }
-      // Eğer yarıda kalmışsa, resume seçeneğini göster
+      // Eğer yarıda kalmışsa (1-4), resume seçeneğini göster
       else if (status === 'in-progress' && currentStage > 0 && currentStage < videoStages) {
         setShowResumeDialog(true)
       }
@@ -73,7 +75,7 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
       // Eski format (tamamlanan) - restart göster
       setShowRestartDialog(true)
     }
-  }, [userData, videoStages])
+  }, [userData])
 
   const handleStart = async () => {
     if (userData?.choice && !showRestartDialog) {
@@ -83,7 +85,12 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
 
     setIsPlaying(true)
     setShowRestartDialog(false)
-    playVideo('intro')
+    setChoiceMade(false)
+    if (useDynamicVideos && dynamicVideos.length > 0) {
+      playVideoByIndex(0)
+    } else {
+      playVideo('intro')
+    }
   }
 
   const confirmRestart = async () => {
@@ -101,7 +108,11 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
     setFinalResult(null)
     setShowRestartDialog(false)
     setSurveyData({})
-    playVideo('intro')
+    if (useDynamicVideos && dynamicVideos.length > 0) {
+      playVideoByIndex(0)
+    } else {
+      playVideo('intro')
+    }
   }
 
   const handleResumeFromProgress = () => {
@@ -134,23 +145,37 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
     setFinalResult(null)
     setShowResumeDialog(false)
     setSurveyData({})
-    playVideo('intro')
+    if (useDynamicVideos && dynamicVideos.length > 0) {
+      playVideoByIndex(0)
+    } else {
+      playVideo('intro')
+    }
   }
 
   const playVideo = useCallback((type) => {
     if (!videoRef.current) return
 
-    const videoMap = {
-      intro: '/videos/video-sky.mp4',
-      cat: '/videos/video-cat.mp4',
-      dog: '/videos/video-dog.mp4',
-      cat2: '/videos/video-cat-2.mp4',
-      dog2: '/videos/video-dog-2.mp4',
+    if (useDynamicVideos && dynamicVideos.length) {
+      // type is url when dynamic
+      videoRef.current.src = type || dynamicVideos[0]?.url || ''
+    } else {
+      const videoMap = {
+        intro: '/videos/video-sky.mp4',
+        cat: '/videos/video-cat.mp4',
+        dog: '/videos/video-dog.mp4',
+        cat2: '/videos/video-cat-2.mp4',
+        dog2: '/videos/video-dog-2.mp4',
+      }
+      videoRef.current.src = videoMap[type] || videoMap.intro
     }
-
-    videoRef.current.src = videoMap[type] || videoMap.intro
     videoRef.current.play()
-  }, [])
+  }, [dynamicVideos, useDynamicVideos])
+
+  const playVideoByIndex = useCallback((idx) => {
+    if (!videoRef.current || !dynamicVideos[idx]) return
+    videoRef.current.src = dynamicVideos[idx].url
+    videoRef.current.play()
+  }, [dynamicVideos])
 
   const makeChoice = useCallback(async (choice) => {
     const newStage = currentStage + 1
@@ -182,17 +207,31 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
     setCatCount(newCatCount)
     setDogCount(newDogCount)
     setShowMenu(false)
+    setChoiceMade(true)
     setShowFinal(newStage === videoStages)
     setShowSurvey(false)
     setFinalResult(newFinalResult)
 
     if (newStage < videoStages) {
-      const videoType = choice === 'Kedi'
-        ? (newStage % 2 === 0 ? 'cat2' : 'cat')
-        : (newStage % 2 === 0 ? 'dog2' : 'dog')
-      playVideo(videoType)
+      if (useDynamicVideos) {
+        // Seçime göre ilgili videoya git
+        // choice parameter dynamicVideos[currentStage].nextVideo1 veya nextVideo2 (video label)
+        const nextVideoLabel = choice
+        const nextVideoIndex = dynamicVideos.findIndex(v => v.label === nextVideoLabel)
+        if (nextVideoIndex !== -1) {
+          playVideoByIndex(nextVideoIndex)
+        } else {
+          // Fallback: eğer label bulunamazsa, next index'e git
+          playVideoByIndex(newStage)
+        }
+      } else {
+        const videoType = choice === 'Kedi'
+          ? (newStage % 2 === 0 ? 'cat2' : 'cat')
+          : (newStage % 2 === 0 ? 'dog2' : 'dog')
+        playVideo(videoType)
+      }
     }
-  }, [currentStage, catCount, dogCount, currentUser, videoStages, playVideo])
+  }, [currentStage, catCount, dogCount, currentUser, videoStages, playVideo, playVideoByIndex, useDynamicVideos, dynamicVideos])
 
   useEffect(() => {
     const video = videoRef.current
@@ -205,12 +244,11 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
       setVideoCurrentTime(video.currentTime)
       setVideoDuration(video.duration)
 
-      const triggerTime = video.duration > 20 ? 15 : video.duration * 0.85
-      const minWatchTime = Math.min(video.duration - 0.5, 3)
+      // Test için 5 saniye sonra anket sorularını göster
+      const triggerTime = 5
 
       if (
         video.currentTime > triggerTime &&
-        video.currentTime > minWatchTime &&
         !showMenu &&
         currentStage < videoStages &&
         isPlaying
@@ -224,10 +262,27 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
     }
 
     const handleEnded = () => {
-      if (currentStage < videoStages && !showMenu) {
-        setShowMenu(true)
-      } else if (currentStage === videoStages) {
-        setShowSurvey(true)
+      if (useDynamicVideos) {
+        // Seçim yapılana kadar ilerlemiyoruz
+        if (showMenu && !choiceMade) {
+          // Menü gösteriliyorsa ve seçim yapılmadıysa, ilerlemiyoruz
+          return
+        }
+        const nextStage = currentStage + 1
+        if (nextStage < videoStages) {
+          setCurrentStage(nextStage)
+          setChoiceMade(false)
+          playVideoByIndex(nextStage)
+        } else {
+          setCurrentStage(videoStages)
+          setShowSurvey(true)
+        }
+      } else {
+        if (currentStage < videoStages && !showMenu) {
+          setShowMenu(true)
+        } else if (currentStage === videoStages) {
+          setShowSurvey(true)
+        }
       }
     }
 
@@ -240,7 +295,33 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
       video.removeEventListener('loadedmetadata', handleLoadedMetadata)
       video.removeEventListener('ended', handleEnded)
     }
-  }, [currentStage, showMenu, isPlaying, videoStages])
+  }, [currentStage, showMenu, isPlaying, videoStages, useDynamicVideos, playVideoByIndex])
+
+  // Menü gösterildiğinde videoyu pause et
+  useEffect(() => {
+    if (videoRef.current) {
+      if (showMenu) {
+        videoRef.current.pause()
+      }
+    }
+  }, [showMenu])
+
+  // Space tuşu ile pause/play
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.code === 'Space' && videoRef.current && isPlaying) {
+        e.preventDefault()
+        if (videoRef.current.paused) {
+          videoRef.current.play()
+        } else {
+          videoRef.current.pause()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isPlaying])
 
   const handleSurveyPageComplete = (pageData) => {
     const newSurveyData = { ...surveyData, ...pageData }
@@ -304,26 +385,75 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
       {showMenu && !showFinal && (
         <div className="absolute inset-0 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center z-30 text-white">
           <h3 className="text-2xl font-medium mb-2">
-            {currentStage === 0 ? 'Merhaba! Deneyimize hoş geldiniz.' : 'Sıradaki aşama için seçiminiz?'}
+            {dynamicVideos[currentStage]?.generalQuestion || `[Boş - Video: ${dynamicVideos[currentStage]?.label}]`}
           </h3>
-          <h4 className="text-lg text-gray-300 mb-8">Bir sonraki videoda görmek istediğinizi seçin:</h4>
+          <h4 className="text-lg text-gray-300 mb-8">
+            {dynamicVideos[currentStage]?.question1 && dynamicVideos[currentStage]?.question2
+              ? `"${dynamicVideos[currentStage].question1}" veya "${dynamicVideos[currentStage].question2}"`
+              : dynamicVideos[currentStage]?.question1
+                ? `"${dynamicVideos[currentStage].question1}"`
+                : 'Lütfen bir seçenek belirleyin:'
+            }
+          </h4>
 
           <div className="flex gap-6 flex-wrap justify-center">
-            <button
-              onClick={() => makeChoice('Kedi')}
-              className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
-            >
-              <span className="material-symbols-rounded text-5xl">pets</span>
-              <span className="text-lg font-medium">Kedi</span>
-            </button>
-            <button
-              onClick={() => makeChoice('Köpek')}
-              className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
-            >
-              <span className="material-symbols-rounded text-5xl">sound_detection_dog_barking</span>
-              <span className="text-lg font-medium">Köpek</span>
-            </button>
-            {currentStage === VIDEO_STAGES && !showFinal && (
+            {useDynamicVideos && currentStage < dynamicVideos.length && dynamicVideos[currentStage]?.question1 ? (
+              // Dinamik butonlar - sonraki video sorusu seçenekleri
+              <>
+                {(() => {
+                  const q1 = dynamicVideos[currentStage]?.question1 || ''
+                  const q2 = dynamicVideos[currentStage]?.question2 || ''
+
+                  // Sorunun içeriğine göre ikon seç
+                  const getIcon = (text) => {
+                    const lower = text.toLowerCase()
+                    if (lower.includes('kedi')) return 'pets'
+                    if (lower.includes('köpek') || lower.includes('kopek') || lower.includes('dog')) return 'sound_detection_dog_barking'
+                    return 'check_circle'
+                  }
+
+                  return (
+                    <>
+                      <button
+                        onClick={() => makeChoice(dynamicVideos[currentStage]?.nextVideo1 || 'next')}
+                        className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                      >
+                        <span className="material-symbols-rounded text-5xl">{getIcon(q1)}</span>
+                        <span className="text-lg font-medium">{q1}</span>
+                      </button>
+                      {q2 && (
+                        <button
+                          onClick={() => makeChoice(dynamicVideos[currentStage]?.nextVideo2 || 'next')}
+                          className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                        >
+                          <span className="material-symbols-rounded text-5xl">{getIcon(q2)}</span>
+                          <span className="text-lg font-medium">{q2}</span>
+                        </button>
+                      )}
+                    </>
+                  )
+                })()}
+              </>
+            ) : (
+              // Statik butonlar (intro ve eski format)
+              <>
+                <button
+                  onClick={() => makeChoice('Kedi')}
+                  className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                >
+                  <span className="material-symbols-rounded text-5xl">pets</span>
+                  <span className="text-lg font-medium">Kedi</span>
+                </button>
+                <button
+                  onClick={() => makeChoice('Köpek')}
+                  className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                >
+                  <span className="material-symbols-rounded text-5xl">sound_detection_dog_barking</span>
+                  <span className="text-lg font-medium">Köpek</span>
+                </button>
+              </>
+            )}
+            {currentStage === videoStages && !showFinal && (
               <button
                 onClick={() => {
                   setShowFinal(true)
@@ -401,7 +531,7 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
                   setShowMenu(false)
                   setShowFinal(false)
                   setFinalResult(existingResult)
-                  setCurrentStage(VIDEO_STAGES + 1)
+                  setCurrentStage(videoStages + 1)
                   setShowSurvey(true)
                 }}
                 className="px-4 py-2 bg-primary text-white rounded-full hover:bg-opacity-90 transition"
@@ -451,7 +581,7 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
       )}
 
       {/* Survey Overlay */}
-      {showSurvey && currentStage > VIDEO_STAGES && (
+      {showSurvey && currentStage > videoStages && (
         <div className="absolute inset-0 bg-white overflow-y-auto z-50">
           <div className="min-h-full flex items-center justify-center p-4">
             <SurveyForm
@@ -461,13 +591,14 @@ const VideoPlayer = memo(({ toggleTheme, isDark }) => {
               onPageComplete={handleSurveyPageComplete}
               finalResult={finalResult}
               currentUser={currentUser}
+              userData={userData}
+              onSurveyStageCountChange={setSurveyStageCount}
             />
           </div>
         </div>
       )}
     </div>
   )
-})
+}
 
-VideoPlayer.displayName = 'VideoPlayer'
 export default VideoPlayer

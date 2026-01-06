@@ -44,6 +44,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           onSurveyStageCountChange?.(3)
         }
       } catch (error) {
+        console.error('Survey config load error:', error)
         onSurveyStageCountChange?.(3)
       }
     }
@@ -206,11 +207,13 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           finalResult: finalResult || null,
         }
 
+        console.log('Survey data to save:', { uid: currentUser.uid, data: responsePayload })
         await saveSurveyResponse({
           userId: currentUser.uid,
           response: responsePayload,
           userMeta: { email: currentUser.email, type: userData?.type },
         })
+        console.log('Survey data saved successfully')
       } catch (error) {
         console.error('Error saving survey:', error)
         alert(`Anket kaydedilirken hata: ${error.message}`)

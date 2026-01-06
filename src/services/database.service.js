@@ -3,11 +3,6 @@ import { db } from '../config/firebase.js'
 
 const ACTIVE_SURVEY_ID = 'current'
 
-// Survey config cache to reduce Firebase reads
-let surveyConfigCache = null
-let surveyConfigCacheTime = 0
-const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes
-
 export const recordChoice = async (userId, stage, choice, finalResult) => {
   try {
     const data = {
@@ -132,26 +127,9 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
 }
 
 export const getSurveyConfig = async () => {
-  const now = Date.now()
-
-  // Return cached config if valid
-  if (surveyConfigCache && now - surveyConfigCacheTime < CACHE_DURATION) {
-    return surveyConfigCache
-  }
-
   const snap = await getDoc(doc(db, 'config', 'survey'))
-  const data = snap.exists() ? snap.data() : null
-
-  // Update cache
-  surveyConfigCache = data
-  surveyConfigCacheTime = now
-
-  return data
-}
-
-export const invalidateSurveyConfigCache = () => {
-  surveyConfigCache = null
-  surveyConfigCacheTime = 0
+  if (!snap.exists()) return null
+  return snap.data()
 }
 
 export const getSurveyResponses = async (surveyId = ACTIVE_SURVEY_ID) => {
@@ -201,9 +179,6 @@ export const saveSurveyConfig = async (config) => {
     ...config,
     updatedAt: serverTimestamp(),
   }, { merge: true })
-
-  // Invalidate cache when config changes
-  invalidateSurveyConfigCache()
 }
 
 export const publishSurveyConfig = async (config) => {
@@ -212,7 +187,4 @@ export const publishSurveyConfig = async (config) => {
     published: true,
     publishedAt: serverTimestamp(),
   }, { merge: true })
-
-  // Invalidate cache when config is published
-  invalidateSurveyConfigCache()
 }
