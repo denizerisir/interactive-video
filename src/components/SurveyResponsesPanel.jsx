@@ -1,0 +1,89 @@
+import { useState } from 'react'
+
+const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh }) => {
+  const [expanded, setExpanded] = useState(null)
+  const questions = Array.isArray(surveyConfig?.questions) ? surveyConfig.questions : []
+
+  const getQuestionLabel = (key) => {
+    const match = questions.find(q => q.id === key)
+    return match?.label || key
+  }
+
+  return (
+    <div className="p-6 space-y-4">
+      <div className="flex flex-wrap items-center gap-3 mb-2">
+        <h2 className="text-2xl font-bold">Anket Yanıtları</h2>
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            className="px-3 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
+          >
+            <span className="material-symbols-rounded text-base">refresh</span>
+            Verileri Yenile
+          </button>
+        )}
+      </div>
+
+      <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 mb-6">
+        <p className="text-sm text-blue-900 dark:text-blue-200">
+          <strong>Toplam Yanıt:</strong> {responses.length}
+        </p>
+      </div>
+
+      <div className="space-y-2 max-h-[600px] overflow-y-auto">
+        {responses.length === 0 ? (
+          <p className="text-on-surface-variant text-center py-8">Henüz yanıt alınmadı</p>
+        ) : (
+          responses.map((resp, idx) => {
+            const user = users.find(u => u.uid === (resp.userRef || resp.uid))
+            const answers = resp.answers && typeof resp.answers === 'object' ? resp.answers : {}
+            const isOpen = expanded === idx
+
+            return (
+              <div key={idx} className="bg-surface-container rounded-lg border border-outline/40 text-sm">
+                <button
+                  onClick={() => setExpanded(isOpen ? null : idx)}
+                  className="w-full flex justify-between items-center px-4 py-3"
+                >
+                  <div className="text-left">
+                    <p className="font-medium">{user?.email || resp.userEmail || 'Bilinmiyor'}</p>
+                    <p className="text-xs text-on-surface-variant">{user?.group || '-'} | {user?.type || '-'}</p>
+                  </div>
+                  <div className="flex items-center gap-3 text-on-surface-variant">
+                    <span className="text-xs">#{idx + 1}</span>
+                    <span className="material-symbols-rounded text-base">{isOpen ? 'expand_less' : 'expand_more'}</span>
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="px-4 pb-4 space-y-2">
+                    <p><strong>Video Seçimi:</strong> {resp.finalResult || resp.choice || '-'}</p>
+                    <p>
+                      <strong>Yanıt Tarihi:</strong>{' '}
+                      {resp.submittedAt ? new Date(resp.submittedAt.seconds ? resp.submittedAt.seconds * 1000 : resp.submittedAt).toLocaleString('tr-TR') : '-'}
+                    </p>
+
+                    <div className="pt-2 border-t border-outline/40">
+                      <strong>Anket Cevapları:</strong>
+                      {Object.keys(answers).length === 0 ? (
+                        <p className="text-xs text-on-surface-variant mt-1">-</p>
+                      ) : (
+                        <div className="mt-1 space-y-1 text-xs">
+                          {Object.entries(answers).map(([key, value]) => (
+                            <p key={key}>{getQuestionLabel(key)}: {String(value)}</p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default SurveyResponsesPanel

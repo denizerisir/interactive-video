@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 
 const ACTIVE_SURVEY_ID = 'current'
@@ -81,6 +81,53 @@ export const unapproveUser = async (userId) => {
   } catch (error) {
     console.error('Error unapproving user:', error)
     throw new Error(`Onay kaldırılırken hata: ${error.message}`)
+  }
+}
+
+export const updateUser = async (userId, updateData) => {
+  try {
+    await updateDoc(doc(db, 'users', userId), updateData)
+  } catch (error) {
+    console.error('Error updating user:', error)
+    throw new Error(`Kullanıcı güncellenemedi: ${error.message}`)
+  }
+}
+
+export const getCategoryCount = async (category) => {
+  try {
+    const usersQuery = query(collection(db, 'users'))
+    const snapshot = await getDocs(usersQuery)
+    // Admin grubundaki kullanıcıları sayma
+    const count = snapshot.docs.filter(doc => {
+      const data = doc.data()
+      return data.type === category && data.group !== 'Admin'
+    }).length
+    return count
+  } catch (error) {
+    console.error('Error getting category count:', error)
+    throw new Error(`Kategori sayısı alınamadı: ${error.message}`)
+  }
+}
+
+export const deleteTestUsers = async () => {
+  try {
+    const usersQuery = query(collection(db, 'users'))
+    const snapshot = await getDocs(usersQuery)
+
+    let deletedCount = 0
+    for (const docSnap of snapshot.docs) {
+      const data = docSnap.data()
+      // @example.com ile biten emailleri sil
+      if (data.email && data.email.endsWith('@example.com')) {
+        await deleteDoc(doc(db, 'users', docSnap.id))
+        deletedCount++
+      }
+    }
+
+    return deletedCount
+  } catch (error) {
+    console.error('Error deleting test users:', error)
+    throw new Error(`Test kullanıcıları silinemedi: ${error.message}`)
   }
 }
 

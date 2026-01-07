@@ -32,7 +32,7 @@ const AppRoutes = ({ toggleTheme, isDark }) => {
       <Route
         path="/admin"
         element={
-          <ProtectedRoute requireAdmin>
+          <ProtectedRoute requireAdminGroup>
             <Suspense fallback={<LoadingFallback />}>
               <AdminPanel toggleTheme={toggleTheme} isDark={isDark} />
             </Suspense>

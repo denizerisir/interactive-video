@@ -55,7 +55,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
           </div>
         </div>
         <div className="flex gap-3">
-          {userData.type === 'Admin' && (
+          {userData.group === 'Admin' && (
             <button
               onClick={handleAdminPanel}
               className="flex items-center gap-2 px-4 py-2 bg-primary text-white dark:bg-primary-light dark:text-primary-dark rounded-full hover:bg-opacity-90 transition"

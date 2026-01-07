@@ -55,5 +55,46 @@ export default {
     },
   },
   darkMode: 'class',
-  plugins: [],
+  plugins: [
+    function ({ addUtilities }) {
+      const newUtilities = {
+        '.scrollbar-thin::-webkit-scrollbar': {
+          width: '8px',
+          height: '8px',
+        },
+        '.scrollbar-thin::-webkit-scrollbar-track': {
+          borderRadius: '4px',
+        },
+        '.scrollbar-thin::-webkit-scrollbar-thumb': {
+          borderRadius: '4px',
+          transition: 'background-color 0.2s',
+        },
+        '.scrollbar-thumb-primary\\/50::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(0, 120, 212, 0.5)',
+        },
+        '.scrollbar-thumb-primary\\/70::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(0, 120, 212, 0.7)',
+        },
+        '.scrollbar-track-surface-container::-webkit-scrollbar-track': {
+          backgroundColor: 'var(--md-sys-color-surface-container)',
+        },
+        '.hover\\:scrollbar-thumb-primary\\/70:hover::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(0, 120, 212, 0.7)',
+        },
+        '.dark .dark\\:scrollbar-thumb-primary-light\\/50::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(144, 202, 249, 0.5)',
+        },
+        '.dark .dark\\:scrollbar-thumb-primary-light\\/70::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(144, 202, 249, 0.7)',
+        },
+        '.dark .dark\\:scrollbar-track-surface-container-high::-webkit-scrollbar-track': {
+          backgroundColor: 'var(--md-sys-color-surface-container-high)',
+        },
+        '.dark .dark\\:hover\\:scrollbar-thumb-primary-light\\/70:hover::-webkit-scrollbar-thumb': {
+          backgroundColor: 'rgba(144, 202, 249, 0.7)',
+        },
+      }
+      addUtilities(newUtilities, ['responsive', 'hover', 'dark'])
+    }
+  ],
 }

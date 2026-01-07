@@ -45,8 +45,17 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
         const cfg = await getSurveyConfig()
         setSurveyConfig(cfg)
         if (cfg?.published && Array.isArray(cfg.videos) && cfg.videos.length) {
-          setDynamicVideos(cfg.videos)
-          setVideoStages(cfg.videos.length)
+          // Kullanıcının grubuna göre videoları filtrele
+          const userGroup = userData?.group
+          const filteredVideos = cfg.videos.filter(video => {
+            // Video için grup belirtilmemişse veya 'Tümü' ise herkese göster
+            if (!video.group || video.group === 'Tümü') return true
+            // Kullanıcının grubu ile video grubu eşleşiyorsa göster
+            return video.group === userGroup
+          })
+
+          setDynamicVideos(filteredVideos)
+          setVideoStages(filteredVideos.length)
           setUseDynamicVideos(true)
         } else {
           setVideoStages(5)
@@ -59,7 +68,7 @@ const VideoPlayer = ({ toggleTheme, isDark }) => {
       }
     }
     loadConfig()
-  }, [])
+  }, [userData])
 
   // Sayfa yüklendiğinde, eğer devam edebilecek bir video session varsa dialogu göster
   useEffect(() => {

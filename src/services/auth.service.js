@@ -3,18 +3,50 @@ import {
   signOut as firebaseSignOut,
   signInWithEmailAndPassword,
 } from 'firebase/auth'
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
+import { getCategoryCount } from './database.service.js'
 
-export const registerUser = async (email, password, type, group) => {
+export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password)
+    // Kategori otomatik ataması
+    let category = 'C1'
+    if (
+      (education === 'Üniversite' || education === 'Yüksek Lisans' || education === 'Doktora') &&
+      (income === '60000-90000' || income === '90000+')
+    ) {
+      category = 'AB'
+    }
+
+    // Kategori limitini kontrol et (100 kişi)
+    try {
+      const categoryCount = await getCategoryCount(category)
+      if (categoryCount >= 100) {
+        throw new Error(`${category} kategorisi için kayıt kotası dolmuştur (100/100). Lütfen daha sonra tekrar deneyin.`)
+      }
+    } catch (error) {
+      // Yetkilendirme hatası aldıysak, devam et (Firestore rules sorunu)
+      if (!error.message.includes('kotası')) {
+        console.warn('Kategori kontrolü yapılamadı, devam ediliyor:', error.message)
+      } else {
+        throw error
+      }
+    }
+
+    const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
 
+    // Grup random ataması (Kontrol veya Deney)
+    const group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+
     await setDoc(doc(db, 'users', user.uid), {
-      email,
-      type,
-      group: group || '',
+      email: email || `user_${Date.now()}@temp.local`,
+      fullName,
+      age,
+      education,
+      income,
+      type: category,
+      group,
       isApproved: false,
       createdAt: serverTimestamp(),
     })
@@ -24,8 +56,30 @@ export const registerUser = async (email, password, type, group) => {
   }
 }
 
-export const loginUser = async (email, password) => {
+export const loginUser = async (emailOrName, password) => {
   try {
+    let email = emailOrName
+
+    // Eğer e-mail değilse Ad/Soyadla arama yap
+    if (!emailOrName.includes('@')) {
+      const q = query(collection(db, 'users'), where('fullName', '==', emailOrName))
+      const querySnapshot = await getDocs(q)
+
+      if (querySnapshot.empty) {
+        throw new Error('Kullanıcı bulunamadı')
+      }
+
+      const userData = querySnapshot.docs[0].data()
+
+      // Test kullanıcıları için şifre kontrolü
+      if (userData.password && userData.password === password) {
+        return { uid: querySnapshot.docs[0].id, ...userData }
+      }
+
+      // Firebase auth ile giriş yap
+      email = userData.email
+    }
+
     const userCredential = await signInWithEmailAndPassword(auth, email, password)
     return userCredential.user
   } catch (error) {

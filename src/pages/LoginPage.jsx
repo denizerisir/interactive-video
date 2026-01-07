@@ -6,11 +6,54 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const [isLogin, setIsLogin] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [category, setCategory] = useState('')
-  const [group, setGroup] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [age, setAge] = useState('')
+  const [education, setEducation] = useState('')
+  const [income, setIncome] = useState('')
+  const [group, setGroup] = useState('Kontrol')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+
+  // Ad/Soyaddan otomatik email oluştur
+  const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
+    const highEducation = ['Üniversite', 'Yüksek Lisans', 'Doktora'].includes(educationLevel)
+    const highIncome = ['60000-90000', '90000+'].includes(incomeLevel)
+
+    return (highEducation && highIncome) ? 'AB' : 'C1'
+  }
+
+  const generateEmailFromName = (name, educationLevel, incomeLevel) => {
+    if (!name) return ''
+    const nameParts = name.toLowerCase().replace(/\s+/g, '')
+    const category = determineCategoryFromEducationIncome(educationLevel, incomeLevel)
+    const categoryPrefix = category === 'AB' ? 'ab' : 'c1'
+    return `${categoryPrefix}_${nameParts}@example.com`
+  }
+
+  const handleFullNameChange = (e) => {
+    setFullName(e.target.value)
+    // E-posta boş veya otomatik oluşturulmuşsa güncelle
+    if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
+      setEmail(generateEmailFromName(e.target.value, education, income))
+    }
+  }
+
+  const handleEducationChange = (e) => {
+    setEducation(e.target.value)
+    // E-posta otomatik güncelle
+    if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
+      setEmail(generateEmailFromName(fullName, e.target.value, income))
+    }
+  }
+
+  const handleIncomeChange = (e) => {
+    setIncome(e.target.value)
+    // E-posta otomatik güncelle
+    if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
+      setEmail(generateEmailFromName(fullName, education, e.target.value))
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -25,22 +68,45 @@ const LoginPage = ({ toggleTheme, isDark }) => {
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailRegex.test(email)) {
+    if (email.trim() && !emailRegex.test(email)) {
       setError('Geçerli bir e-posta adresi girin')
       setLoading(false)
       return
     }
 
-    if (!password || password.length < 6) {
+    // Şifre kontrolü - Giriş yaparken zorunlu, kayıt yaparken boşsa test1234 olur
+    if (isLogin && (!password || password.length < 6)) {
       setError('Şifre en az 6 karakter olmalı')
       setLoading(false)
       return
     }
 
-    if (!isLogin && !group.trim()) {
-      setError('Lütfen bir grup seçin')
-      setLoading(false)
-      return
+    if (!isLogin && !password) {
+      // Kayıt yaparken şifre boşsa test1234 kullan
+      setPassword('test1234')
+    }
+
+    if (!isLogin) {
+      if (!fullName.trim()) {
+        setError('Ad Soyad zorunludur')
+        setLoading(false)
+        return
+      }
+      if (!age || age < 1 || age > 150) {
+        setError('Geçerli bir yaş girin')
+        setLoading(false)
+        return
+      }
+      if (!education) {
+        setError('Lütfen eğitim durumu seçin')
+        setLoading(false)
+        return
+      }
+      if (!income) {
+        setError('Lütfen gelir durumu seçin')
+        setLoading(false)
+        return
+      }
     }
 
     try {
@@ -48,11 +114,20 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         await loginUser(email, password)
         navigate('/')
       } else {
-        await registerUser(email, password, category, group)
+        // E-posta boşsa otomatik oluştur
+        const finalEmail = email.trim() ? email : generateEmailFromName(fullName, education, income)
+        // Şifre boşsa test1234 kullan
+        const finalPassword = password || 'test1234'
+        await registerUser(finalEmail, finalPassword, fullName, parseInt(age), education, income)
         alert('Kayıt başarılı! Yönetici onayı bekleniyor.')
         setIsLogin(true)
         setEmail('')
         setPassword('')
+        setFullName('')
+        setAge('')
+        setEducation('')
+        setIncome('')
+        setGroup('')
       }
     } catch (err) {
       setError(err.message || 'Bir hata oluştu')
@@ -94,6 +169,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">E-posta *</label>
             <input
               type="email"
               placeholder="E-posta"
@@ -105,12 +181,13 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           </div>
 
           <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">{isLogin ? 'Şifre *' : 'Şifre'}</label>
             <input
               type="password"
-              placeholder="Şifre"
+              placeholder="Şifrenizi belirleyin"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required
+              required={isLogin}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             />
           </div>
@@ -118,30 +195,58 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           {!isLogin && (
             <>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Tip (Kategori)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Ad Soyad *</label>
+                <input
+                  type="text"
+                  placeholder="Ad Soyad"
+                  value={fullName}
+                  onChange={handleFullNameChange}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Yaş *</label>
+                <input
+                  type="number"
+                  placeholder="Yaş"
+                  value={age}
+                  onChange={(e) => setAge(e.target.value)}
+                  min="1"
+                  max="150"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Eğitim Durumu *</label>
                 <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  value={education}
+                  onChange={handleEducationChange}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
                 >
                   <option value="" disabled>Seçiniz</option>
-                  <option value="Kontrol">Kontrol</option>
-                  <option value="Deney">Deney</option>
+                  <option value="İlkokul">İlkokul</option>
+                  <option value="Ortaokul">Ortaokul</option>
+                  <option value="Lise">Lise</option>
+                  <option value="Üniversite">Üniversite</option>
+                  <option value="Yüksek Lisans">Yüksek Lisans</option>
+                  <option value="Doktora">Doktora</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Grup</label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Gelir Durumu *</label>
                 <select
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
+                  value={income}
+                  onChange={handleIncomeChange}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
                 >
                   <option value="" disabled>Seçiniz</option>
-                  <option value="AB">AB</option>
-                  <option value="20+ABC">20+ABC</option>
-                  <option value="Grup 1">Grup 1</option>
-                  <option value="Grup 2">Grup 2</option>
+                  <option value="0-30000">0-30000</option>
+                  <option value="30000-60000">30000-60000</option>
+                  <option value="60000-90000">60000-90000</option>
+                  <option value="90000+">90000-üzeri</option>
                 </select>
               </div>
             </>
@@ -151,9 +256,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
             <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
               {error}
             </div>
-          )}
-
-          <button
+          )}          <button
             type="submit"
             disabled={loading}
             className="w-full bg-primary hover:bg-primary-dark text-white font-medium py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -162,7 +265,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           </button>
         </form>
       </div>
-    </div>
+    </div >
   )
 }
 
