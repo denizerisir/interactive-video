@@ -243,6 +243,94 @@ server: {
 - `.env` dosyasındaki Firebase yapılandırmasını kontrol edin
 - Firebase Console'dan API key'in doğru olduğunu kontrol edin
 
+## � Netlify'de Yayınlama
+
+### Adım 1: GitHub'a Push Edin
+
+```bash
+# Git repository'sini başlatın (eğer yoksa)
+git init
+
+# Remote repository'yi ekleyin
+git remote add origin https://github.com/your-username/interactive-video-react.git
+
+# Değişiklikleri commit edin
+git add .
+git commit -m "Initial commit"
+
+# GitHub'a push edin
+git branch -M main
+git push -u origin main
+```
+
+### Adım 2: Netlify'e Bağlanın
+
+1. [netlify.com](https://netlify.com) adresine gidin ve hesap oluşturun (veya giriş yapın)
+2. "New site from Git" butonuna tıklayın
+3. GitHub'ı seçin ve repository'nizi authorize edin
+4. Repository'nizi seçin
+
+### Adım 3: Build Ayarlarını Yapılandırın
+
+Netlify otomatik olarak tespit etmelidir, fakat şu şekilde set olduğundan emin olun:
+
+- **Build Command:** `npm run build`
+- **Publish Directory:** `dist`
+- **Node Version:** `18` veya daha yeni
+
+### Adım 4: Environment Değişkenlerini Ekleyin
+
+1. Netlify dashboard'da sitenize gidin
+2. "Site Settings" → "Build & Deploy" → "Environment" bölümüne gidin
+3. "Edit variables" butonuna tıklayın
+4. Firebase environment değişkenlerini ekleyin (`.env` dosyanızdaki tüm değişkenleri):
+
+```
+VITE_FIREBASE_API_KEY=your_api_key
+VITE_FIREBASE_AUTH_DOMAIN=your_auth_domain
+VITE_FIREBASE_PROJECT_ID=your_project_id
+VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
+VITE_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
+VITE_FIREBASE_APP_ID=your_app_id
+```
+
+### Adım 5: Deploy Edin
+
+1. "Deploy site" butonuna tıklayın
+2. Netlify otomatik olarak build ve deploy işlemini başlatacak
+3. Build log'larını izleyin
+4. Deploy tamamlandıktan sonra sitiniz canlı olacak!
+
+### Custom Domain Eklemek (Opsiyonel)
+
+1. "Site Settings" → "Domain Management" → "Add custom domain"
+2. Kendi domain'inizi ekleyin
+3. DNS ayarlarını Netlify'nin talimatlarına göre yapılandırın
+
+### Firebase Güvenlik Kuralları (Önemli!)
+
+Netlify'de yayınlandıktan sonra, Firebase Console'da CORS ayarlarını güncellemeniz gerekebilir:
+
+1. [Firebase Console](https://console.firebase.google.com) açın
+2. Projenize gidin
+3. "Realtime Database" veya "Firestore" → "Rules" sekmesine gidin
+4. Gerekirse kuralları test edip yayınlayın
+
+### Sorun Giderme
+
+**Build hatası:**
+- Konsoldaki hata mesajlarını okuyun
+- Environment değişkenlerinin doğru olduğundan emin olun
+- `.env` dosyasını kontrol edin
+
+**Siteden Firebase'e erişilemiyor:**
+- Browser console'daki CORS hatalarını kontrol edin
+- Firebase Console'da domain'inizi whitelist'e ekleyin
+
+**Canlı ortamda video yüklenmiyor:**
+- `public/videos/` klasöründeki videolar Netlify'de de mevcut olmalıdır
+- Video URL'lerinin doğru olduğundan emin olun
+
 ## 📞 Destek
 
 Herhangi bir sorun yaşarsanız:
@@ -250,6 +338,7 @@ Herhangi bir sorun yaşarsanız:
 2. TypeScript hatalarını kontrol edin
 3. Console log'ları kontrol edin
 4. Firebase Console'dan authentication ve firestore ayarlarını kontrol edin
+5. Netlify deploy log'larını kontrol edin
 
 ## 🎉 Başarıyla Tamamlandı!
 
