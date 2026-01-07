@@ -8,7 +8,6 @@ import {
   getAllUsers,
   getSurveyConfig,
   getSurveyResponses,
-  migrateLegacySurveys,
   publishSurveyConfig,
   saveSurveyConfig,
   unapproveUser
@@ -21,7 +20,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   const [responses, setResponses] = useState([])
   const [loading, setLoading] = useState(true)
   const [surveyConfig, setSurveyConfig] = useState(null)
-  const [surveyDraft, setSurveyDraft] = useState({ videos: [], questions: [], published: false })
+  const [surveyDraft, setSurveyDraft] = useState({ videos: [], questions: [], published: false, triggerMode: 'test', triggerTime: 5 })
   const [showBuilder, setShowBuilder] = useState(false)
   const [draggedVideoIndex, setDraggedVideoIndex] = useState(null)
 
@@ -292,7 +291,13 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handlePublish = async () => {
     try {
-      await publishSurveyConfig(surveyDraft)
+      const payload = {
+        ...surveyDraft,
+        triggerMode: surveyDraft.triggerMode || 'test',
+        triggerTime: surveyDraft.triggerTime || 5,
+        published: true
+      }
+      await publishSurveyConfig(payload)
       const config = await getSurveyConfig()
       setSurveyConfig(config)
       alert('Anket yayınlandı')
@@ -303,7 +308,13 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handleSaveDraft = async () => {
     try {
-      await saveSurveyConfig({ ...surveyDraft, published: false })
+      const payload = {
+        ...surveyDraft,
+        triggerMode: surveyDraft.triggerMode || 'test',
+        triggerTime: surveyDraft.triggerTime || 5,
+        published: false
+      }
+      await saveSurveyConfig(payload)
       const config = await getSurveyConfig()
       setSurveyConfig(config)
       alert('Taslak kaydedildi')
@@ -326,7 +337,13 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
       if (config) {
         setSurveyConfig(config)
         const normalizedVideos = Array.isArray(config.videos) ? config.videos.map(normalizeVideo) : []
-        setSurveyDraft({ videos: normalizedVideos, questions: config.questions || [], published: !!config.published })
+        setSurveyDraft({
+          videos: normalizedVideos,
+          questions: config.questions || [],
+          published: !!config.published,
+          triggerMode: config.triggerMode || 'test',
+          triggerTime: config.triggerTime || 5
+        })
       }
       setResponses(resp || [])
     } catch (error) {
@@ -517,22 +534,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                 <span className="material-symbols-rounded text-base">download</span>
                 Excel İndir
               </button>
-              <button
-                onClick={async () => {
-                  if (!confirm('Eski anket verileri responses koleksiyonuna taşınacak. Emin misiniz?')) return
-                  try {
-                    await migrateLegacySurveys()
-                    await loadAllData()
-                    alert('Taşıma tamamlandı')
-                  } catch (error) {
-                    alert('Hata: ' + error.message)
-                  }
-                }}
-                className="px-4 py-2 bg-outline text-on-surface rounded hover:bg-outline/70 transition flex items-center gap-2"
-              >
-                <span className="material-symbols-rounded text-base">upload</span>
-                Verileri Taşı
-              </button>
             </div>
           </div>
 
@@ -560,12 +561,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                       className="px-3 py-2 text-sm bg-primary text-white rounded hover:bg-opacity-90 transition"
                     >
                       Yayınla
-                    </button>
-                    <button
-                      onClick={loadVideosFromUrl}
-                      className="px-3 py-2 text-sm bg-secondary text-white rounded hover:bg-opacity-90 transition"
-                    >
-                      URL'den Videoları Yükle
                     </button>
                   </>
                 )}
@@ -816,6 +811,64 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                       </div>
                     ))}
                     {!surveyDraft.questions.length && <p className="text-xs text-on-surface-variant">Henüz soru eklenmedi.</p>}
+                  </div>
+
+                  {/* Anket Tetikleme Ayarları */}
+                  <div className="space-y-4 border border-outline rounded-lg p-4 bg-surface-container-high/30 mt-4">
+                    <h3 className="font-medium text-lg">Anket Tetikleme Ayarları</h3>
+
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-sm font-medium text-on-surface mb-2">Tetikleme Modu</label>
+                        <div className="space-y-2">
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              checked={surveyDraft.triggerMode === 'test'}
+                              onChange={() => setSurveyDraft({ ...surveyDraft, triggerMode: 'test', triggerTime: 5 })}
+                              className="w-4 h-4"
+                            />
+                            <span>Test Modu (5 saniye sonra)</span>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              checked={surveyDraft.triggerMode === 'progress'}
+                              onChange={() => setSurveyDraft({ ...surveyDraft, triggerMode: 'progress' })}
+                              className="w-4 h-4"
+                            />
+                            <span>Video İlerleme Yüzdesi (%75 ve %85)</span>
+                          </label>
+                          <label className="flex items-center gap-2">
+                            <input
+                              type="radio"
+                              checked={surveyDraft.triggerMode === 'none'}
+                              onChange={() => setSurveyDraft({ ...surveyDraft, triggerMode: 'none' })}
+                              className="w-4 h-4"
+                            />
+                            <span>YOK (%99 izlenildiğinde)</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {surveyDraft.triggerMode === 'test' && (
+                        <div className="p-3 bg-primary/10 rounded text-sm">
+                          <strong>Aktif Mod:</strong> Anket sorusu, video başladığından 5 saniye sonra çıkacak
+                        </div>
+                      )}
+
+                      {surveyDraft.triggerMode === 'progress' && (
+                        <div className="p-3 bg-primary/10 rounded text-sm">
+                          <strong>Aktif Mod:</strong> Anket sorusu, video'nun %75 ve %85'i izlendikten sonra çıkacak
+                        </div>
+                      )}
+
+                      {surveyDraft.triggerMode === 'none' && (
+                        <div className="p-3 bg-primary/10 rounded text-sm">
+                          <strong>Aktif Mod:</strong> Anket sorusu, video %99 izlenildiğinde çıkacak
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

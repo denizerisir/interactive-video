@@ -5,6 +5,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
   // currentStage - videoStages = anket sayfası (1, 2, veya 3)
   const [customSurvey, setCustomSurvey] = useState(null)
   const [isDynamicSurvey, setIsDynamicSurvey] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const surveyPage = currentStage - videoStages
 
@@ -139,10 +140,13 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
 
   const handleSubmitDynamic = async () => {
     if (!validateDynamic()) return
+    if (isSubmitting) return // Çift tıklamayı önle
 
+    setIsSubmitting(true)
     try {
       if (!currentUser?.uid) {
         alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
+        setIsSubmitting(false)
         return
       }
       const payload = {
@@ -159,6 +163,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     } catch (error) {
       console.error('Dynamic survey save error:', error)
       alert(`Anket kaydedilirken hata: ${error.message}`)
+      setIsSubmitting(false)
     }
   }
 
@@ -168,6 +173,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     }
 
     if (!validatePage(surveyPage)) return
+    if (isSubmitting) return // Çift tıklamayı önle
 
     let pageData = {}
 
@@ -187,6 +193,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
         likert5: formData.likert5,
       }
     } else if (surveyPage === 3) {
+      setIsSubmitting(true)
       pageData = {
         openQuestion1: formData.openQuestion1,
         openQuestion2: formData.openQuestion2,
@@ -199,6 +206,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
         if (!currentUser?.uid) {
           console.error('Survey save skipped: currentUser missing')
           alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
+          setIsSubmitting(false)
           return
         }
 
@@ -217,6 +225,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       } catch (error) {
         console.error('Error saving survey:', error)
         alert(`Anket kaydedilirken hata: ${error.message}`)
+        setIsSubmitting(false)
         return
       }
     }
@@ -319,10 +328,14 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           <div className="flex justify-end items-center mt-8 pt-6 border-t-2 border-outline-variant">
             <button
               onClick={handleSubmitDynamic}
-              className="px-8 py-3 bg-primary text-on-primary rounded-md3-full hover:bg-primary-dark transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg"
+              disabled={isSubmitting}
+              className={`px-8 py-3 rounded-md3-full transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg ${isSubmitting
+                ? 'bg-outline text-on-surface-variant cursor-not-allowed'
+                : 'bg-primary text-on-primary hover:bg-primary-dark'
+                }`}
             >
-              <span className="material-symbols-rounded">check_circle</span>
-              <span>Gönder</span>
+              <span className="material-symbols-rounded">{isSubmitting ? 'hourglass_empty' : 'check_circle'}</span>
+              <span>{isSubmitting ? 'Gönderiliyor...' : 'Gönder'}</span>
             </button>
           </div>
         </div>
@@ -381,7 +394,8 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                 value={formData.name}
                 onChange={(e) => handleChange('name', e.target.value)}
                 placeholder="Adınız ve soyadınız"
-                className={`w-full px-4 py-3 bg-surface-container-high text-on-surface placeholder:text-on-surface-variant rounded-md3-medium border-2 ${errors.name ? 'border-error' : 'border-outline'} focus:border-primary focus:outline-none transition-colors`}
+                spellCheck="false"
+                className={`w-full px-4 py-3 bg-surface-container-high text-on-surface placeholder:text-on-surface-variant rounded-md3-medium border-2 ${errors.name ? 'border-error' : 'border-outline'} focus:border-primary focus:outline-none transition-colors whitespace-normal`}
               />
               {errors.name && <p className="text-error text-sm mt-2 flex items-center gap-1">
                 <span className="material-symbols-rounded text-base">error</span>
@@ -589,12 +603,16 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
 
           <button
             onClick={handleNext}
-            className="px-8 py-3 bg-primary text-on-primary rounded-md3-full hover:bg-primary-dark transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg"
+            disabled={isSubmitting && surveyPage === 3}
+            className={`px-8 py-3 rounded-md3-full transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg ${isSubmitting && surveyPage === 3
+                ? 'bg-outline text-on-surface-variant cursor-not-allowed'
+                : 'bg-primary text-on-primary hover:bg-primary-dark'
+              }`}
           >
             {surveyPage === 3 ? (
               <>
-                <span className="material-symbols-rounded">check_circle</span>
-                <span>Gönder</span>
+                <span className="material-symbols-rounded">{isSubmitting ? 'hourglass_empty' : 'check_circle'}</span>
+                <span>{isSubmitting ? 'Gönderiliyor...' : 'Gönder'}</span>
               </>
             ) : (
               <>

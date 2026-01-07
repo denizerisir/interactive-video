@@ -13,6 +13,7 @@ export const recordChoice = async (userId, stage, choice, finalResult) => {
     if (finalResult) {
       data.choice = finalResult
       data.choiceTimestamp = serverTimestamp()
+      data.completedAt = serverTimestamp()
     }
 
     await setDoc(doc(db, 'users', userId), data, { merge: true })
@@ -38,6 +39,7 @@ export const resetUserProgress = async (userId) => {
       timestamp_4: deleteField(),
       timestamp_5: deleteField(),
       survey: deleteField(),
+      videoProgress: deleteField(),
     })
   } catch (error) {
     console.error('Error resetting progress:', error)
@@ -110,15 +112,22 @@ export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, 
 
 export const saveVideoProgress = async (userId, { currentStage, catCount, dogCount, finalResult, status }) => {
   try {
+    const videoProgressData = {
+      currentStage,
+      catCount,
+      dogCount,
+      finalResult,
+      status, // 'in-progress', 'completed'
+      lastUpdated: serverTimestamp(),
+    }
+
+    // Anket tamamlandığında tamamlanma tarihini ekle
+    if (status === 'completed') {
+      videoProgressData.completedAt = serverTimestamp()
+    }
+
     await setDoc(doc(db, 'users', userId), {
-      videoProgress: {
-        currentStage,
-        catCount,
-        dogCount,
-        finalResult,
-        status, // 'in-progress', 'completed'
-        lastUpdated: serverTimestamp(),
-      }
+      videoProgress: videoProgressData
     }, { merge: true })
   } catch (error) {
     console.error('Error saving video progress:', error)

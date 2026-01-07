@@ -6,7 +6,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const [isLogin, setIsLogin] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [userType, setUserType] = useState('Student')
+  const [category, setCategory] = useState('')
   const [group, setGroup] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -48,7 +48,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         await loginUser(email, password)
         navigate('/')
       } else {
-        await registerUser(email, password, userType, group)
+        await registerUser(email, password, category, group)
         alert('Kayıt başarılı! Yönetici onayı bekleniyor.')
         setIsLogin(true)
         setEmail('')
@@ -118,25 +118,31 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           {!isLogin && (
             <>
               <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Tip (Kategori)</label>
                 <select
-                  value={userType}
-                  onChange={(e) => setUserType(e.target.value)}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
                 >
-                  <option value="Student">Öğrenci</option>
-                  <option value="Staff">Personel</option>
-                  <option value="Admin">Yönetici</option>
+                  <option value="" disabled>Seçiniz</option>
+                  <option value="Kontrol">Kontrol</option>
+                  <option value="Deney">Deney</option>
                 </select>
               </div>
 
               <div>
-                <input
-                  type="text"
-                  placeholder="Grup (opsiyonel)"
+                <label className="block text-sm font-medium text-gray-700 mb-2">Grup</label>
+                <select
                   value={group}
                   onChange={(e) => setGroup(e.target.value)}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-                />
+                >
+                  <option value="" disabled>Seçiniz</option>
+                  <option value="AB">AB</option>
+                  <option value="20+ABC">20+ABC</option>
+                  <option value="Grup 1">Grup 1</option>
+                  <option value="Grup 2">Grup 2</option>
+                </select>
               </div>
             </>
           )}
