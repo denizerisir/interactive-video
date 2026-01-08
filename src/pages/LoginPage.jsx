@@ -22,8 +22,13 @@ const LoginPage = ({ toggleTheme, isDark }) => {
       try {
         const message = await getWelcomeMessage()
         setWelcomeMessage(message)
+        if (message?.title) {
+          document.title = message.title
+        } else {
+          document.title = 'İnteraktif Video'
+        }
       } catch (error) {
-        // Error loading welcome message
+        document.title = 'İnteraktif Video'
       }
     }
     loadWelcomeMessage()
@@ -282,8 +287,11 @@ const LoginPage = ({ toggleTheme, isDark }) => {
       </div>
 
       {welcomeMessage?.description && (
-        <div className="text-center mt-6 p-4 bg-white-50 rounded-lg w-full max-w-md">
-          <p className="text-sm text-gray-600 whitespace-pre-wrap">{welcomeMessage.description}</p>
+        <div className="text-center mt-6 p-4 bg-white-50 rounded-lg w-full max-w-4xl mx-auto">
+          <div
+            className="text-sm text-gray-600 prose prose-lg max-w-none"
+            dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
+          />
         </div>
       )}
     </div>

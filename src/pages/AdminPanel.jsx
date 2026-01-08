@@ -214,7 +214,7 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
                 <div key={idx} className="text-sm bg-surface-container p-3 rounded border border-outline/40">
                   <div className="flex justify-between items-center gap-2">
                     <div className="flex-1">
-                      <span className="font-medium block">{q.label}</span>
+                      <span className="font-medium block">{`${idx + 1}. ${q.label || 'Soru'}`}</span>
                       <span className="text-xs text-on-surface-variant">ID: {q.id}</span>
                       <div className="flex flex-wrap gap-2 mt-1 text-xs">
                         <span className="px-2 py-0.5 rounded bg-outline/40">{q.type}</span>
@@ -491,6 +491,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   // Survey state
   const [surveyDraft, setSurveyDraft] = useState({ videos: [], questions: [], published: false, triggerMode: 'test', triggerTime: 5 })
   const [surveyConfig, setSurveyConfig] = useState(null)
+  const [surveyConfigs, setSurveyConfigs] = useState({})
   const [videoForm, setVideoForm] = useState({ label: '', url: '', group: 'Kontrol', generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' })
   const [questionForm, setQuestionForm] = useState({ id: '', label: '', type: 'text', options: '', required: true })
   const [editingVideoIndex, setEditingVideoIndex] = useState(null)
@@ -544,6 +545,11 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         getSurveyResponses(),
       ])
       setUsers(allUsers || [])
+      setSurveyConfigs({
+        'Tümü': configTumu,
+        'Kontrol': configKontrol,
+        'Deney': configDeney,
+      })
 
       // Responses'lara video seçim bilgilerini ekle
       const enrichedResponses = (resp || []).map(response => {
@@ -813,7 +819,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   return (
     <div className="min-h-screen bg-surface text-on-surface dark:text-white flex flex-col">
       {/* App Bar */}
-      <nav className={`fixed top-0 w-full z-50 px-6 py-4 flex justify-between items-center ${isDark ? 'bg-black/40' : 'bg-gray-100'}`}>
+      <nav className={`w-full px-6 py-4 flex justify-between items-center border-b border-outline/40 ${isDark ? 'bg-black/40' : 'bg-gray-100'}`}>
         <div className="flex items-center gap-4">
           <button
             onClick={toggleTheme}
@@ -844,7 +850,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
       </nav>
 
       {/* Main Content */}
-      <main className="flex-1 pt-20 flex overflow-hidden">
+      <main className="flex-1 flex overflow-hidden">
         <AdminSidebar activeMenu={activeMenu} setActiveMenu={setActiveMenu} navigate={navigate} />
 
         <section className="flex-1 overflow-y-auto">
@@ -892,6 +898,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   responses={responses}
                   users={users}
                   surveyConfig={surveyConfig}
+                  surveyConfigs={surveyConfigs}
                   onRefresh={loadAllData}
                   onDeleteResponse={handleDeleteResponse}
                 />

@@ -1,17 +1,42 @@
 import { useState } from 'react'
 
-const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDeleteResponse }) => {
+const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, onRefresh, onDeleteResponse }) => {
   const [expanded, setExpanded] = useState(null)
-  const questions = Array.isArray(surveyConfig?.questions) ? surveyConfig.questions : []
-  const videosList = Array.isArray(surveyConfig?.videos) ? surveyConfig.videos : []
+  const groupedConfigs = surveyConfigs || (surveyConfig ? { 'Tümü': surveyConfig } : {})
+  const commonQuestions = Array.isArray(groupedConfigs['Tümü']?.questions)
+    ? groupedConfigs['Tümü'].questions
+    : Array.isArray(surveyConfig?.questions)
+      ? surveyConfig.questions
+      : []
 
   const getQuestionLabel = (key) => {
-    const match = questions.find(q => q.id === key)
+    const match = commonQuestions.find(q => q.id === key)
     return match?.label || key
   }
 
-  const getVideoLabel = (stageNum) => {
-    const video = videosList[stageNum - 1]
+  const questionOrderMap = new Map()
+  commonQuestions.forEach((q, index) => {
+    if (q?.id) {
+      questionOrderMap.set(q.id, index)
+    }
+  })
+
+  const sortAnswersByQuestionOrder = (entries) => {
+    return entries.sort(([keyA], [keyB]) => {
+      const orderA = questionOrderMap.has(keyA) ? questionOrderMap.get(keyA) : Number.POSITIVE_INFINITY
+      const orderB = questionOrderMap.has(keyB) ? questionOrderMap.get(keyB) : Number.POSITIVE_INFINITY
+      if (orderA !== orderB) return orderA - orderB
+      return keyA.localeCompare(keyB)
+    })
+  }
+
+  const getVideosForGroup = (groupName) => {
+    const config = groupedConfigs?.[groupName] || groupedConfigs?.['Tümü'] || surveyConfig
+    return Array.isArray(config?.videos) ? config.videos : []
+  }
+
+  const getVideoLabel = (stageNum, videosForGroup) => {
+    const video = videosForGroup[stageNum - 1]
     return video?.label || `Video ${stageNum}`
   }
 
@@ -19,6 +44,81 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
     if (window.confirm(`${userEmail} kullanıcısının anket yanıtını silmek istediğinize emin misiniz?`)) {
       onDeleteResponse?.(idx)
     }
+  }
+
+  const buildCsv = () => {
+    const maxChoiceIndex = responses.reduce((max, resp) => {
+      const keys = resp.videoChoices ? Object.keys(resp.videoChoices) : []
+      const stageNums = keys
+        .filter(k => k.startsWith('choice_'))
+        .map(k => parseInt(k.split('_')[1], 10))
+        .filter(Number.isFinite)
+      const localMax = stageNums.length ? Math.max(...stageNums) : 0
+      return Math.max(max, localMax)
+    }, 0)
+
+    const choiceHeaders = []
+    for (let i = 1; i <= maxChoiceIndex; i++) {
+      choiceHeaders.push(`Aşama ${i} Video`)
+      choiceHeaders.push(`Aşama ${i} Seçim`)
+    }
+
+    const baseHeaders = ['Ad Soyad', 'E-posta', 'Grup', 'Kategori', 'Yaş', 'Eğitim', 'Gelir', 'Nihai Sonuç', 'Yanıt Tarihi']
+    const questionHeaders = commonQuestions.map((q, idx) => q.label || q.id || `Soru ${idx + 1}`)
+    const headers = [...baseHeaders, ...questionHeaders, ...choiceHeaders]
+
+    const escapeCsv = (value) => {
+      if (value === null || value === undefined) return ''
+      const str = String(value)
+      if (/[",\n]/.test(str)) {
+        return '"' + str.replace(/"/g, '""') + '"'
+      }
+      return str
+    }
+
+    const rows = responses.map(resp => {
+      const user = users.find(u => u.uid === (resp.userRef || resp.uid)) || {}
+      const groupName = user.group || resp.group || 'Tümü'
+      const videosForGroup = getVideosForGroup(groupName)
+      const answers = resp.answers && typeof resp.answers === 'object' ? resp.answers : {}
+
+      const baseValues = [
+        user.fullName || '-',
+        user.email || resp.userEmail || '-',
+        user.group || resp.group || '-',
+        user.type || '-',
+        user.age || '-',
+        user.education || '-',
+        user.income || '-',
+        resp.finalResult || resp.choice || '-',
+        resp.submittedAt ? new Date(resp.submittedAt.seconds ? resp.submittedAt.seconds * 1000 : resp.submittedAt).toLocaleString('tr-TR') : '-',
+      ]
+
+      const orderedAnswers = sortAnswersByQuestionOrder(Object.entries(answers)).map(([, value]) => value ?? '')
+
+      const choiceValues = []
+      for (let i = 1; i <= maxChoiceIndex; i++) {
+        const choiceKey = `choice_${i}`
+        const videoLabel = getVideoLabel(i, videosForGroup)
+        choiceValues.push(videoLabel)
+        choiceValues.push(resp.videoChoices?.[choiceKey] || '')
+      }
+
+      return [...baseValues, ...orderedAnswers, ...choiceValues].map(escapeCsv).join(',')
+    })
+
+    return [headers.map(escapeCsv).join(','), ...rows].join('\r\n')
+  }
+
+  const downloadCsv = () => {
+    const csvContent = buildCsv()
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'anket-yanitlari.csv'
+    link.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -34,6 +134,13 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
             Verileri Yenile
           </button>
         )}
+        <button
+          onClick={downloadCsv}
+          className="px-3 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 transition flex items-center gap-2 text-sm"
+        >
+          <span className="material-symbols-rounded text-base">download</span>
+          Excel İndir (CSV)
+        </button>
       </div>
 
       <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-4 mb-6">
@@ -50,6 +157,8 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
             const user = users.find(u => u.uid === (resp.userRef || resp.uid))
             const answers = resp.answers && typeof resp.answers === 'object' ? resp.answers : {}
             const isOpen = expanded === idx
+            const groupName = user?.group || resp.group || 'Tümü'
+            const videosForGroup = getVideosForGroup(groupName)
 
             return (
               <div key={idx} className="bg-surface-container rounded-lg border border-outline/40 text-sm">
@@ -110,8 +219,8 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
                                 })
                                 .map(([key, choice]) => {
                                   const stageNum = parseInt(key.split('_')[1])
-                                  const video = videosList[stageNum - 1]
-                                  const videoLabel = video?.label || `Video ${stageNum}`
+                                  const video = videosForGroup[stageNum - 1]
+                                  const videoLabel = getVideoLabel(stageNum, videosForGroup)
                                   const videoQuestion = video?.generalQuestion || video?.question || video?.description || '-'
                                   return (
                                     <tr key={key}>
@@ -141,7 +250,7 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
                               </tr>
                             </thead>
                             <tbody>
-                              {Object.entries(answers).map(([key, value]) => (
+                              {sortAnswersByQuestionOrder(Object.entries(answers)).map(([key, value]) => (
                                 <tr key={key}>
                                   <td className="border border-outline/40 px-2 py-1">{getQuestionLabel(key)}</td>
                                   <td className="border border-outline/40 px-2 py-1">{String(value)}</td>
