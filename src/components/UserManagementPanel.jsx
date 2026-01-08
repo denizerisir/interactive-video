@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { approveUser, unapproveUser, updateUser } from '../services/database.service.js'
+import { approveUser, unapproveUser, updateUser, deleteUser } from '../services/database.service.js'
+const handleDeleteUser = async (userId) => {
+  if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return
+  try {
+    await deleteUser(userId)
+    await loadAllData()
+    alert('Kullanıcı silindi')
+  } catch (error) {
+    alert('Hata: ' + error.message)
+  }
+}
 
 const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers, handleDeleteTestUsers }) => {
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -66,12 +76,18 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
           >
             <span className="material-symbols-rounded text-base">group_add</span>
             Test User Verisi Ekle
-          </button>
-        )}
-        {handleDeleteTestUsers && (
-          <button
-            onClick={handleDeleteTestUsers}
-            className="px-3 py-2 bg-error text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
+            <button
+              onClick={() => handleToggleApprove(user.uid, user.isApproved)}
+              className={`px-3 py-1 rounded text-xs font-medium ${user.isApproved ? 'bg-outline/40 text-primary' : 'bg-primary/80 text-white'}`}
+            >
+              {user.isApproved ? 'İptal' : 'Onayla'}
+            </button>
+            <button
+              onClick={() => handleDeleteUser(user.uid)}
+              className="px-3 py-1 rounded text-xs font-medium bg-red-600 text-white ml-1"
+            >
+              Sil
+            </button>
           >
             <span className="material-symbols-rounded text-base">delete</span>
             Test User Verilerini Sil
@@ -174,6 +190,14 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
                     >
                       {user.isApproved ? 'İptal' : 'Onayla'}
                     </button>
+                    {user.group !== 'Admin' && (
+                      <button
+                        onClick={() => handleDeleteUser(user.uid)}
+                        className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700"
+                      >
+                        Sil
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

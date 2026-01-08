@@ -1,9 +1,6 @@
+// Kullanıcıyı tamamen sil
 import {
-  collection,
-  deleteDoc,
-  deleteField,
-  doc,
-  getDoc,
+  collection, deleteDoc, deleteField, doc, getDoc,
   getDocs,
   query,
   serverTimestamp,
@@ -12,6 +9,14 @@ import {
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 import mediaJSON from '../scripts/seedVideos.js'
+
+export const deleteUser = async (userId) => {
+  try {
+    await deleteDoc(doc(db, 'users', userId))
+  } catch (error) {
+    throw new Error(`Kullanıcı silinemedi: ${error.message}`)
+  }
+}
 
 const ACTIVE_SURVEY_ID = 'current'
 
