@@ -446,7 +446,20 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
               <div className="text-xs opacity-75">{userData.email}</div>
             </div>
           )}
+
         </div>
+
+        {/* Grup Bilgisi - Normal Kullanıcılar için */}
+        {userData?.group !== 'Admin' && userData?.group && (
+          <div className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 backdrop-blur-sm font-medium ${userData.group === 'Kontrol' ? 'bg-blue-600/80 text-white' :
+            userData.group === 'Deney' ? 'bg-green-600/80 text-white' : 'bg-gray-500/80 text-white'
+            }`}>
+            <span className="material-symbols-rounded text-base">
+              {userData.group === 'Kontrol' ? 'science' : 'biotech'}
+            </span>
+            <span>{userData.group} Grubu</span>
+          </div>
+        )}
 
       </div>
 
@@ -492,17 +505,6 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
               {currentStage === TOTAL_STAGES && 'Tamamlandı'}
             </span>
           </div>
-          {/* Grup Bilgisi - Normal Kullanıcılar için */}
-          {userData?.group !== 'Admin' && userData?.group && (
-            <div className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 backdrop-blur-sm font-medium ${userData.group === 'Kontrol' ? 'bg-blue-600/80 text-white' :
-              userData.group === 'Deney' ? 'bg-green-600/80 text-white' : 'bg-gray-500/80 text-white'
-              }`}>
-              <span className="material-symbols-rounded text-base">
-                {userData.group === 'Kontrol' ? 'science' : 'biotech'}
-              </span>
-              <span>{userData.group} Grubu</span>
-            </div>
-          )}
         </div>
 
         {/* Video Element */}
