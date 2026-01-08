@@ -447,15 +447,7 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
             </div>
           )}
         </div>
-        {userData?.group === 'Admin' && (
-          <button
-            onClick={() => navigate('/admin')}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white dark:bg-primary-light dark:text-primary-dark rounded-full hover:bg-opacity-90 transition"
-          >
-            <span className="material-symbols-rounded text-base">analytics</span>
-            <span>Panel</span>
-          </button>
-        )}
+
       </div>
 
       {/* Admin Anket Bilgi Paneli */}
