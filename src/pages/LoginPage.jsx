@@ -42,7 +42,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
     const nameParts = name.toLowerCase().replace(/\s+/g, '')
     const category = determineCategoryFromEducationIncome(educationLevel, incomeLevel)
     const categoryPrefix = category === 'AB' ? 'ab' : 'c1'
-    return `${categoryPrefix}_${nameParts}@example.com`
+    return `${categoryPrefix}_${nameParts}@videodeney.com`
   }
 
   const handleFullNameChange = (e) => {
