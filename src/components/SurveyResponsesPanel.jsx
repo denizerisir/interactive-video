@@ -1,12 +1,18 @@
 import { useState } from 'react'
 
-const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh }) => {
+const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDeleteResponse }) => {
   const [expanded, setExpanded] = useState(null)
   const questions = Array.isArray(surveyConfig?.questions) ? surveyConfig.questions : []
 
   const getQuestionLabel = (key) => {
     const match = questions.find(q => q.id === key)
     return match?.label || key
+  }
+
+  const handleDeleteResponse = (idx, userEmail) => {
+    if (window.confirm(`${userEmail} kullanıcısının anket yanıtını silmek istediğinize emin misiniz?`)) {
+      onDeleteResponse?.(idx)
+    }
   }
 
   return (
@@ -74,6 +80,16 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh }) => 
                           ))}
                         </div>
                       )}
+                    </div>
+
+                    <div className="pt-3 flex gap-2">
+                      <button
+                        onClick={() => handleDeleteResponse(idx, user?.email || resp.userEmail || 'Bilinmiyor')}
+                        className="flex items-center gap-1 px-3 py-1.5 bg-red-500/80 text-white text-xs rounded hover:bg-red-600 transition"
+                      >
+                        <span className="material-symbols-rounded text-sm">delete</span>
+                        Sil
+                      </button>
                     </div>
                   </div>
                 )}

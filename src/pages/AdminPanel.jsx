@@ -671,6 +671,24 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }
 
+  const handleDeleteResponse = async (idx) => {
+    try {
+      const responseToDelete = responses[idx]
+      const userRef = responseToDelete.userRef || responseToDelete.uid
+      const responseId = responseToDelete.id || responseToDelete.responseId
+
+      // Firestore'dan yanıtı sil
+      const db = (await import('firebase/firestore')).getFirestore()
+      const { doc, deleteDoc } = await import('firebase/firestore')
+      await deleteDoc(doc(db, 'users', userRef, 'responses', responseId))
+
+      // State'i güncelle
+      setResponses(prev => prev.filter((_, i) => i !== idx))
+    } catch (error) {
+      /* Error deleting response */
+    }
+  }
+
   const moveVideo = (groupIdx, direction) => {
     setSurveyDraft(prev => {
       const grouped = prev.videos.map((v, i) => ({ v, i })).filter(item => item.v.group === videoGroupTab)
@@ -910,6 +928,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   users={users}
                   surveyConfig={surveyConfig}
                   onRefresh={loadAllData}
+                  onDeleteResponse={handleDeleteResponse}
                 />
               )}
 

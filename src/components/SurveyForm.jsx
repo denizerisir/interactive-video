@@ -152,6 +152,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       const payload = {
         answers: dynamicAnswers,
         surveyVersion: customSurvey?.publishedAt || 'dynamic',
+        finalResult: finalResult || null,
       }
       await saveSurveyResponse({
         surveyId: customSurvey?.id || 'current',
