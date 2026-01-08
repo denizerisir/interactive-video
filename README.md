@@ -122,7 +122,7 @@ VITE_FIREBASE_APP_ID=your_app_id
 ### Dinamik Anket Yönetimi
 - AdminPanel'den anketler oluşturun, düzenleyin ve yayınlayın
 - Birden fazla soru türü desteği: Metin, ÇokluMetin, Seçim, Açılır, Sayı
-- Videoları ve soruları yeniden sıralamak için sürükle ve bırak
+- Videoları ve soruları yeniden sıralamak için sürükle ve bırak.
 
 ### Anket Tetikleme Modları
 - **Test Modu**: Anket sabit süreden sonra gösterilir (varsayılan 5 saniye)
