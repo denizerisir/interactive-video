@@ -5,7 +5,7 @@ import { auth, db } from '../config/firebase.js'
 const testUsers = [
   // AB + Kontrol (5 kişi)
   {
-    email: 'ab_kontrol_1@example.com',
+    email: 'ab_kontrol_1@videodeney.com',
     fullName: 'Ahmet Yılmaz',
     age: 28,
     education: 'Üniversite',
@@ -15,7 +15,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_kontrol_2@example.com',
+    email: 'ab_kontrol_2@videodeney.com',
     fullName: 'Ayşe Kaya',
     age: 32,
     education: 'Yüksek Lisans',
@@ -25,7 +25,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_kontrol_3@example.com',
+    email: 'ab_kontrol_3@videodeney.com',
     fullName: 'Mehmet Demir',
     age: 35,
     education: 'Doktora',
@@ -35,7 +35,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_kontrol_4@example.com',
+    email: 'ab_kontrol_4@videodeney.com',
     fullName: 'Zeynep Şahin',
     age: 29,
     education: 'Üniversite',
@@ -45,7 +45,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_kontrol_5@example.com',
+    email: 'ab_kontrol_5@videodeney.com',
     fullName: 'Can Özdemir',
     age: 31,
     education: 'Yüksek Lisans',
@@ -57,7 +57,7 @@ const testUsers = [
 
   // AB + Deney (5 kişi)
   {
-    email: 'ab_deney_1@example.com',
+    email: 'ab_deney_1@videodeney.com',
     fullName: 'Elif Yıldız',
     age: 27,
     education: 'Üniversite',
@@ -67,7 +67,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_deney_2@example.com',
+    email: 'ab_deney_2@videodeney.com',
     fullName: 'Burak Arslan',
     age: 33,
     education: 'Doktora',
@@ -77,7 +77,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_deney_3@example.com',
+    email: 'ab_deney_3@videodeney.com',
     fullName: 'Selin Aydın',
     age: 30,
     education: 'Yüksek Lisans',
@@ -87,7 +87,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_deney_4@example.com',
+    email: 'ab_deney_4@videodeney.com',
     fullName: 'Emre Çelik',
     age: 34,
     education: 'Üniversite',
@@ -97,7 +97,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'ab_deney_5@example.com',
+    email: 'ab_deney_5@videodeney.com',
     fullName: 'Deniz Koç',
     age: 28,
     education: 'Doktora',
@@ -109,7 +109,7 @@ const testUsers = [
 
   // C1 + Kontrol (5 kişi)
   {
-    email: 'c1_kontrol_1@example.com',
+    email: 'c1_kontrol_1@videodeney.com',
     fullName: 'Fatma Acar',
     age: 25,
     education: 'Lise',
@@ -119,7 +119,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_kontrol_2@example.com',
+    email: 'c1_kontrol_2@videodeney.com',
     fullName: 'Hasan Kurt',
     age: 26,
     education: 'Ortaokul',
@@ -129,7 +129,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_kontrol_3@example.com',
+    email: 'c1_kontrol_3@videodeney.com',
     fullName: 'Merve Yüksel',
     age: 24,
     education: 'Lise',
@@ -139,7 +139,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_kontrol_4@example.com',
+    email: 'c1_kontrol_4@videodeney.com',
     fullName: 'Ali Karaca',
     age: 27,
     education: 'İlkokul',
@@ -149,7 +149,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_kontrol_5@example.com',
+    email: 'c1_kontrol_5@videodeney.com',
     fullName: 'Ebru Polat',
     age: 23,
     education: 'Ortaokul',
@@ -161,7 +161,7 @@ const testUsers = [
 
   // C1 + Deney (5 kişi)
   {
-    email: 'c1_deney_1@example.com',
+    email: 'c1_deney_1@videodeney.com',
     fullName: 'Mustafa Öztürk',
     age: 26,
     education: 'Lise',
@@ -171,7 +171,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_deney_2@example.com',
+    email: 'c1_deney_2@videodeney.com',
     fullName: 'Gizem Aksoy',
     age: 25,
     education: 'Ortaokul',
@@ -181,7 +181,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_deney_3@example.com',
+    email: 'c1_deney_3@videodeney.com',
     fullName: 'Serkan Yavuz',
     age: 28,
     education: 'İlkokul',
@@ -191,7 +191,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_deney_4@example.com',
+    email: 'c1_deney_4@videodeney.com',
     fullName: 'Pınar Erdem',
     age: 24,
     education: 'Lise',
@@ -201,7 +201,7 @@ const testUsers = [
     isApproved: true
   },
   {
-    email: 'c1_deney_5@example.com',
+    email: 'c1_deney_5@videodeney.com',
     fullName: 'Oğuz Toprak',
     age: 27,
     education: 'Ortaokul',
@@ -253,5 +253,5 @@ export const seedTestUsers = async () => {
 // Bu scripti çalıştırmak için browser console'da:
 // import { seedTestUsers } from './src/scripts/seedTestUsers.js'
 // seedTestUsers()
-// Not: Tüm test kullanıcıları @example.com uzantılı email adreslerine sahiptir
+// Not: Tüm test kullanıcıları @videodeney.com uzantılı email adreslerine sahiptir
 // Şifre: test1234

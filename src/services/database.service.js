@@ -124,8 +124,8 @@ export const deleteTestUsers = async () => {
 
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data()
-      // @example.com ile biten emailleri sil
-      if (data.email && data.email.endsWith('@example.com')) {
+      // @videodeney.com ile biten emailleri sil
+      if (data.email && data.email.endsWith('@videodeney.com')) {
         // Firestore'dan sil
         await deleteDoc(doc(db, 'users', docSnap.id))
         deletedCount++

@@ -775,7 +775,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   }
 
   const handleDeleteTestUsers = async () => {
-    if (!window.confirm('@example.com uzantılı tüm kullanıcıları silmek istediğinize emin misiniz?')) return
+    if (!window.confirm('@videodeney.com uzantılı tüm kullanıcıları silmek istediğinize emin misiniz?')) return
 
     setLoading(true)
     try {
