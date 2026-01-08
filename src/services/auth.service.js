@@ -33,11 +33,35 @@ export const registerUser = async (email, password, fullName, age, education, in
       }
     }
 
+    // Grup atama mantığı: Random ama 50 kişi sınırını dikkate al
+    let group = 'Kontrol'
+    try {
+      const kontrolCount = await getGroupCount(category, 'Kontrol')
+      const deneyCount = await getGroupCount(category, 'Deney')
+
+      // Her iki grup da dolmuşsa kayıt reddet
+      if (kontrolCount >= 50 && deneyCount >= 50) {
+        throw new Error(`${category} kategorisinin her iki grubu da dolmuştur (Kontrol: 50/50, Deney: 50/50). Lütfen daha sonra tekrar deneyin.`)
+      }
+
+      // Bir grup dolu ise diğerine ata
+      if (kontrolCount >= 50) {
+        group = 'Deney'
+      } else if (deneyCount >= 50) {
+        group = 'Kontrol'
+      } else {
+        // Her iki grup da boş ise random ata
+        group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+      }
+    } catch (error) {
+      if (error.message.includes('dolmuştur')) {
+        throw error
+      }
+      // Grup kontrolü yapılamadı, varsayılan Kontrol'le devam et
+    }
+
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
-
-    // Grup random ataması (Kontrol veya Deney)
-    const group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
 
     // Tüm yeni kayıtlı kullanıcılar otomatik onaylı olur
     const isApproved = true

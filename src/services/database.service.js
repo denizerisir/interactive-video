@@ -114,6 +114,20 @@ export const getCategoryCount = async (category) => {
   }
 }
 
+export const getGroupCount = async (category, group) => {
+  try {
+    const usersQuery = query(collection(db, 'users'))
+    const snapshot = await getDocs(usersQuery)
+    const count = snapshot.docs.filter(doc => {
+      const data = doc.data()
+      return data.type === category && data.group === group
+    }).length
+    return count
+  } catch (error) {
+    throw new Error(`Grup sayısı alınamadı: ${error.message}`)
+  }
+}
+
 export const deleteTestUsers = async () => {
   try {
     const usersQuery = query(collection(db, 'users'))

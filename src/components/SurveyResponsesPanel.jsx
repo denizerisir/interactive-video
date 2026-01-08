@@ -3,10 +3,16 @@ import { useState } from 'react'
 const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDeleteResponse }) => {
   const [expanded, setExpanded] = useState(null)
   const questions = Array.isArray(surveyConfig?.questions) ? surveyConfig.questions : []
+  const videosList = Array.isArray(surveyConfig?.videos) ? surveyConfig.videos : []
 
   const getQuestionLabel = (key) => {
     const match = questions.find(q => q.id === key)
     return match?.label || key
+  }
+
+  const getVideoLabel = (stageNum) => {
+    const video = videosList[stageNum - 1]
+    return video?.label || `Video ${stageNum}`
   }
 
   const handleDeleteResponse = (idx, userEmail) => {
@@ -52,8 +58,21 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
                   className="w-full flex justify-between items-center px-4 py-3"
                 >
                   <div className="text-left">
-                    <p className="font-medium">{user?.email || resp.userEmail || 'Bilinmiyor'}</p>
-                    <p className="text-xs text-on-surface-variant">{user?.group || '-'} | {user?.type || '-'}</p>
+                    <p className="font-medium">{user?.fullName || 'Bilinmiyor'} ({user?.age || '-'} yaş)</p>
+                    <p className="text-xs text-on-surface-variant">
+                      Eğitim: {user?.education || '-'} | Gelir: {user?.income || '-'}
+                    </p>
+                    <p className="text-xs text-on-surface-variant mt-1">
+                      {user?.email || resp.userEmail || 'Bilinmiyor'}
+                    </p>
+                    <p className="text-xs text-on-surface-variant">
+                      Grup: {user?.group || '-'} | Kategori: {user?.type || '-'}
+                    </p>
+                    {user?.createdAt && (
+                      <p className="text-xs text-on-surface-variant">
+                        Kayıt: {new Date(user.createdAt.seconds ? user.createdAt.seconds * 1000 : user.createdAt).toLocaleString('tr-TR')}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-3 text-on-surface-variant">
                     <span className="text-xs">#{idx + 1}</span>
@@ -63,21 +82,70 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
 
                 {isOpen && (
                   <div className="px-4 pb-4 space-y-2">
-                    <p><strong>Video Seçimi:</strong> {resp.finalResult || resp.choice || '-'}</p>
+                    <p><strong>Nihai Sonuç:</strong> {resp.finalResult || resp.choice || '-'}</p>
                     <p>
                       <strong>Yanıt Tarihi:</strong>{' '}
                       {resp.submittedAt ? new Date(resp.submittedAt.seconds ? resp.submittedAt.seconds * 1000 : resp.submittedAt).toLocaleString('tr-TR') : '-'}
                     </p>
+
+                    {resp.videoChoices && Object.keys(resp.videoChoices).length > 0 && (
+                      <div className="pt-2 border-t border-outline/40">
+                        <strong>Video Seçimleri:</strong>
+                        <div className="mt-2 overflow-x-auto">
+                          <table className="w-full text-xs border-collapse">
+                            <thead>
+                              <tr className="bg-surface-dim">
+                                <th className="border border-outline/40 px-2 py-1 text-left">Aşama</th>
+                                <th className="border border-outline/40 px-2 py-1 text-left">Seçim</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Object.entries(resp.videoChoices)
+                                .filter(([key]) => key.startsWith('choice_'))
+                                .sort(([a], [b]) => {
+                                  const numA = parseInt(a.split('_')[1])
+                                  const numB = parseInt(b.split('_')[1])
+                                  return numA - numB
+                                })
+                                .map(([key, choice]) => {
+                                  const stageNum = parseInt(key.split('_')[1])
+                                  const video = videosList[stageNum - 1]
+                                  const videoLabel = video?.label || `Video ${stageNum}`
+                                  return (
+                                    <tr key={key}>
+                                      <td className="border border-outline/40 px-2 py-1">{stageNum}. {videoLabel}</td>
+                                      <td className="border border-outline/40 px-2 py-1">{choice}</td>
+                                    </tr>
+                                  )
+                                })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t border-outline/40">
                       <strong>Anket Cevapları:</strong>
                       {Object.keys(answers).length === 0 ? (
                         <p className="text-xs text-on-surface-variant mt-1">-</p>
                       ) : (
-                        <div className="mt-1 space-y-1 text-xs">
-                          {Object.entries(answers).map(([key, value]) => (
-                            <p key={key}>{getQuestionLabel(key)}: {String(value)}</p>
-                          ))}
+                        <div className="mt-2 overflow-x-auto">
+                          <table className="w-full text-xs border-collapse">
+                            <thead>
+                              <tr className="bg-surface-dim">
+                                <th className="border border-outline/40 px-2 py-1 text-left">Soru</th>
+                                <th className="border border-outline/40 px-2 py-1 text-left">Cevap</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Object.entries(answers).map(([key, value]) => (
+                                <tr key={key}>
+                                  <td className="border border-outline/40 px-2 py-1">{getQuestionLabel(key)}</td>
+                                  <td className="border border-outline/40 px-2 py-1">{String(value)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </div>

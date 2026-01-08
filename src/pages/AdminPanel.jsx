@@ -5,17 +5,14 @@ import UserManagementPanel from '../components/UserManagementPanel'
 import WelcomeMessagePanel from '../components/WelcomeMessagePanel'
 import { useAuth } from '../contexts/AuthContext'
 import { useSessionTimeout } from '../hooks/useSessionTimeout.js'
-import { seedTestUsers } from '../scripts/seedTestUsers.js'
 import { logoutUser } from '../services/auth.service.js'
 import {
-  deleteTestUsers,
   deleteVideosByGroup,
   getAllUsers,
   getSurveyConfig,
   getSurveyResponses,
   publishSurveyConfig,
-  saveSurveyConfig,
-  seedVideosByGroup
+  saveSurveyConfig
 } from '../services/database.service.js'
 
 // Sidebar Component
@@ -82,7 +79,7 @@ const AdminSidebar = ({ activeMenu, setActiveMenu, navigate }) => {
 }
 
 // Survey Builder Component
-const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, handleSeedVideos, handleDeleteVideos, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
+const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
   return (
     <div className="p-6 space-y-4 overflow-y-auto">
       <h2 className="text-2xl font-bold mb-6">Anket Hazırla</h2>
@@ -91,24 +88,6 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
       <div className="border border-outline rounded-lg p-4 bg-surface-container-high/40 space-y-4">
         {/* Save & Publish */}
         <div className="flex gap-2">
-          {handleSeedVideos && (
-            <button
-              onClick={handleSeedVideos}
-              className="px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition flex items-center gap-2"
-            >
-              <span className="material-symbols-rounded text-base">video_library</span>
-              Test Video Verisi Ekle
-            </button>
-          )}
-          {handleDeleteVideos && (
-            <button
-              onClick={handleDeleteVideos}
-              className="px-3 py-2 text-sm bg-red-600 text-white rounded hover:bg-red-700 transition flex items-center gap-2"
-            >
-              <span className="material-symbols-rounded text-base">delete_sweep</span>
-              Test Video Verisi Sil
-            </button>
-          )}
           <button
             onClick={handleSaveDraft}
             className="px-3 py-2 text-sm bg-outline text-on-surface rounded hover:bg-outline/70 transition"
@@ -565,7 +544,27 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         getSurveyResponses(),
       ])
       setUsers(allUsers || [])
-      setResponses(resp || [])
+
+      // Responses'lara video seçim bilgilerini ekle
+      const enrichedResponses = (resp || []).map(response => {
+        const userData = allUsers?.find(u => u.uid === (response.userRef || response.uid))
+        // choice_1, choice_2, ... alanlarını ekle
+        const videoChoices = {}
+        if (userData) {
+          for (let i = 1; i <= 15; i++) {
+            const choiceKey = `choice_${i}`
+            if (userData[choiceKey]) {
+              videoChoices[choiceKey] = userData[choiceKey]
+            }
+          }
+        }
+        return {
+          ...response,
+          videoChoices: videoChoices,
+          videoProgress: userData?.videoProgress || null
+        }
+      })
+      setResponses(enrichedResponses)
 
       // Mevcut sekmeden config'i al
       let activeConfig, videos, questions
@@ -777,36 +776,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }
 
-  const handleSeedTestUsers = async () => {
-    if (!window.confirm('20 test kullanıcısı eklemek istediğinize emin misiniz?')) return
-
-    setLoading(true)
-    try {
-      await seedTestUsers()
-      alert('Test kullanıcıları başarıyla eklendi!')
-      await loadAllData()
-    } catch (error) {
-      alert('Hata: ' + error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleDeleteTestUsers = async () => {
-    if (!window.confirm('@videodeney.com uzantılı tüm kullanıcıları silmek istediğinize emin misiniz?')) return
-
-    setLoading(true)
-    try {
-      const deletedCount = await deleteTestUsers()
-      alert(`${deletedCount} test kullanıcısı silindi!`)
-      await loadAllData()
-    } catch (error) {
-      alert('Hata: ' + error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   const handleSeedVideos = async () => {
     if (!window.confirm('Kontrol Grubu ve Deney Grubu için örnek videoları eklemek istediğinize emin misiniz?')) return
 
@@ -909,12 +878,8 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   setEditingQuestionIndex={setEditingQuestionIndex}
                   handleSaveDraft={handleSaveDraft}
                   handlePublish={handlePublish}
-                  handleSeedVideos={handleSeedVideos}
-                  handleDeleteVideos={handleDeleteVideos}
                   surveyConfig={surveyConfig}
                   loadAllData={loadAllData}
-                  handleSeedTestUsers={handleSeedTestUsers}
-                  handleDeleteTestUsers={handleDeleteTestUsers}
                   draggedVideoIndex={draggedVideoIndex}
                   handleVideoDragStart={handleVideoDragStart}
                   handleVideoDragOver={handleVideoDragOver}
@@ -937,8 +902,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   users={users}
                   setUsers={setUsers}
                   loadAllData={loadAllData}
-                  handleSeedTestUsers={handleSeedTestUsers}
-                  handleDeleteTestUsers={handleDeleteTestUsers}
                 />
               )}
 

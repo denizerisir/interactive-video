@@ -160,6 +160,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
         response: payload,
         userMeta: { email: currentUser.email, type: userData?.type },
       })
+      setIsSubmitting(false)
       onPageComplete(payload)
     } catch (error) {
       // Dynamic survey save error
@@ -222,6 +223,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           userMeta: { email: currentUser.email, type: userData?.type },
         })
 
+        setIsSubmitting(false)
       } catch (error) {
         // Error saving survey
         alert(`Anket kaydedilirken hata: ${error.message}`)
