@@ -4,7 +4,7 @@ import VideoPlayer from '../components/VideoPlayer'
 import { useAuth } from '../contexts/AuthContext'
 import { useSessionTimeout } from '../hooks/useSessionTimeout.js'
 import { logoutUser } from '../services/auth.service.js'
-import { getSurveyConfig } from '../services/database.service.js'
+import { getSurveyConfig, getWelcomeMessage } from '../services/database.service.js'
 
 const Dashboard = ({ toggleTheme, isDark }) => {
   const { userData } = useAuth()
@@ -13,6 +13,16 @@ const Dashboard = ({ toggleTheme, isDark }) => {
   const [showGroupSelection, setShowGroupSelection] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState(null)
   const [surveyConfig, setSurveyConfig] = useState(null)
+  const [welcomeMessage, setWelcomeMessage] = useState(null)
+  useEffect(() => {
+    const loadWelcome = async () => {
+      try {
+        const msg = await getWelcomeMessage()
+        setWelcomeMessage(msg)
+      } catch { }
+    }
+    loadWelcome()
+  }, [])
 
   useSessionTimeout()
 
@@ -83,7 +93,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
           </button>
           <div className="flex items-center gap-2 text-lg font-medium">
             <span className="material-symbols-rounded text-primary dark:text-primary-light">movie_filter</span>
-            <span>İnteraktif Deney</span>
+            <span>{welcomeMessage?.title || 'İnteraktif Video'}</span>
           </div>
         </div>
         <div className="flex gap-3">
