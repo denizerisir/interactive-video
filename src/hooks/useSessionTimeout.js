@@ -19,7 +19,7 @@ export const useSessionTimeout = () => {
         alert('Oturumunuz 15 dakika hareketsiz kaldığı için güvenlik nedeniyle sonlandırıldı.')
         navigate('/login')
       } catch (error) {
-        console.error('Logout error:', error)
+        // Logout error
       }
     }, TIMEOUT_DURATION)
   }, [navigate])

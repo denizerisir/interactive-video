@@ -580,7 +580,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         questions = []
       }
 
-      console.log(`📊 ${videoGroupTab} grubu yüklendi:`, { videoCount: videos?.length || 0, hasConfig: !!activeConfig })
+      // console.log(`📊 ${videoGroupTab} grubu yüklendi:`, { videoCount: videos?.length || 0, hasConfig: !!activeConfig })
 
       if (activeConfig) {
         setSurveyConfig(activeConfig)
@@ -602,7 +602,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         })
       }
     } catch (error) {
-      console.error('Error loading data:', error)
+      // Error loading data
     } finally {
       setLoading(false)
     }
@@ -740,7 +740,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handleSaveDraft = async () => {
     try {
-      console.log(`💾 ${videoGroupTab} Grubu Kaydedilecek:`, surveyDraft)
       await saveSurveyConfig(surveyDraft, videoGroupTab)
       alert(`${videoGroupTab} grubu taslağı kaydedildi`)
     } catch (error) {
@@ -750,7 +749,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handlePublish = async () => {
     try {
-      console.log(`📢 ${videoGroupTab} Grubu Yayınlanacak:`, surveyDraft)
       await publishSurveyConfig(surveyDraft, videoGroupTab)
       alert(`${videoGroupTab} grubu anketi yayınlandı`)
       setSurveyConfig(surveyDraft)

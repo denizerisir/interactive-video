@@ -23,7 +23,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
         const config = await getSurveyConfig('Tümü')
         setSurveyConfig(config)
       } catch (error) {
-        console.error('Error loading survey config:', error)
+        // Error loading survey config
       }
     }
     loadConfig()

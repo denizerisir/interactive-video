@@ -30,7 +30,6 @@ export const recordChoice = async (userId, stage, choice, finalResult) => {
 
     await setDoc(doc(db, 'users', userId), data, { merge: true })
   } catch (error) {
-    console.error('Error recording choice:', error)
     throw new Error(`Seçim kaydedilemedi: ${error.message}`)
   }
 }
@@ -54,7 +53,6 @@ export const resetUserProgress = async (userId) => {
       videoProgress: deleteField(),
     })
   } catch (error) {
-    console.error('Error resetting progress:', error)
     throw new Error(`İlerleme sıfırlanamadı: ${error.message}`)
   }
 }
@@ -69,7 +67,6 @@ export const getAllUsers = async () => {
       ...doc.data(),
     }))
   } catch (error) {
-    console.error('Error fetching users:', error)
     throw new Error(`Kullanıcılar yüklenemedi: ${error.message}`)
   }
 }
@@ -80,7 +77,6 @@ export const approveUser = async (userId) => {
       isApproved: true,
     })
   } catch (error) {
-    console.error('Error approving user:', error)
     throw new Error(`Kullanıcı onaylanamadı: ${error.message}`)
   }
 }
@@ -91,7 +87,6 @@ export const unapproveUser = async (userId) => {
       isApproved: false,
     })
   } catch (error) {
-    console.error('Error unapproving user:', error)
     throw new Error(`Onay kaldırılırken hata: ${error.message}`)
   }
 }
@@ -100,7 +95,6 @@ export const updateUser = async (userId, updateData) => {
   try {
     await updateDoc(doc(db, 'users', userId), updateData)
   } catch (error) {
-    console.error('Error updating user:', error)
     throw new Error(`Kullanıcı güncellenemedi: ${error.message}`)
   }
 }
@@ -116,7 +110,6 @@ export const getCategoryCount = async (category) => {
     }).length
     return count
   } catch (error) {
-    console.error('Error getting category count:', error)
     throw new Error(`Kategori sayısı alınamadı: ${error.message}`)
   }
 }
@@ -135,22 +128,22 @@ export const deleteTestUsers = async () => {
       if (data.email && data.email.endsWith('@example.com')) {
         // Firestore'dan sil
         await deleteDoc(doc(db, 'users', docSnap.id))
-        console.log(`✓ Firestore'dan silindi: ${data.email}`)
+        // console.log(`✓ Firestore'dan silindi: ${data.email}`)
         deletedCount++
 
         // Firebase Auth'tan da silebilmek için uid varsa, Admin SDK gerekir
         // Client-side'da direkt silemeyiz, ancak Firestore'da uid kaydettikten sonra
         // backend/admin script ile silebiliriz
         if (data.uid) {
-          console.log(`  (uid: ${data.uid} - Admin script ile Auth'tan silinebilir)`)
+          // console.log(`  (uid: ${data.uid} - Admin script ile Auth'tan silinebilir)`)
         }
       }
     }
 
-    console.log(`✅ ${deletedCount} test kullanıcısı Firestore'dan silindi`)
+    // console.log(`✅ ${deletedCount} test kullanıcısı Firestore'dan silindi`)
     return deletedCount
   } catch (error) {
-    console.error('Error deleting test users:', error)
+
     throw new Error(`Test kullanıcıları silinemedi: ${error.message}`)
   }
 }
@@ -176,7 +169,7 @@ export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, 
       }
     }, { merge: true })
   } catch (error) {
-    console.error('Error saving survey response:', error)
+
     throw new Error(`Anket kaydedilemedi: ${error.message}`)
   }
 }
@@ -201,7 +194,7 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
       videoProgress: videoProgressData
     }, { merge: true })
   } catch (error) {
-    console.error('Error saving video progress:', error)
+
     throw new Error(`Video ilerleme kaydedilemedi: ${error.message}`)
   }
 }
@@ -331,10 +324,8 @@ export const seedVideosByGroup = async () => {
       updatedAt: serverTimestamp(),
     }, { merge: true });
 
-    console.log(`✅ Videoları seed ettim: Kontrol Grubu (${kontrolVideos.length} video) ve Deney Grubu (${deneyVideos.length} video)`);
     return { kontrolVideos, deneyVideos };
   } catch (error) {
-    console.error('Error seeding videos:', error);
     throw new Error(`Video seed işlemi başarısız: ${error.message}`);
   }
 }
@@ -360,7 +351,7 @@ export const deleteVideosByGroup = async () => {
       updatedAt: serverTimestamp(),
     }, { merge: true });
 
-    console.log('✅ Kontrol ve Deney grubu videoları silindi');
+    // console.log('✅ Kontrol ve Deney grubu videoları silindi');
     return true;
   } catch (error) {
     console.error('Error deleting videos:', error);
@@ -381,7 +372,6 @@ export const getWelcomeMessage = async () => {
       description: ''
     };
   } catch (error) {
-    console.error('Error getting welcome message:', error);
     throw new Error(`Hoş Geldiniz Mesajı yükleme başarısız: ${error.message}`);
   }
 }
@@ -392,10 +382,8 @@ export const saveWelcomeMessage = async (message) => {
       ...message,
       updatedAt: serverTimestamp(),
     }, { merge: true });
-    console.log('✅ Hoş Geldiniz Mesajı kaydedildi');
     return true;
   } catch (error) {
-    console.error('Error saving welcome message:', error);
     throw new Error(`Hoş Geldiniz Mesajı kaydetme başarısız: ${error.message}`);
   }
 }

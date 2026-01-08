@@ -64,24 +64,20 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
         }
 
         setSurveyConfig(mergedConfig)
-        console.log(`📊 ${effectiveGroup} Grubu Config Yüklendi:`, mergedConfig)
-        console.log('📊 Yayınlı mı?', mergedConfig?.published)
 
         if (mergedConfig?.published && Array.isArray(mergedConfig.videos) && mergedConfig.videos.length) {
           // Yeni yapıda her grup kendi videolarını içeriyor, filtreleme gerekmiyor
           const filteredVideos = mergedConfig.videos
-          console.log(`✅ ${effectiveGroup} Grubu Videoları:`, filteredVideos.length, 'video')
 
           setDynamicVideos(filteredVideos)
           setVideoStages(filteredVideos.length)
           setUseDynamicVideos(true)
         } else {
-          console.log(`⚠️ ${effectiveGroup} Grubu için yayınlanmış anket bulunamadı`)
           setVideoStages(5)
           setUseDynamicVideos(false)
         }
       } catch (error) {
-        console.error('Video config load error:', error)
+        // Video config load error
         setVideoStages(5)
         setUseDynamicVideos(false)
       }
@@ -418,7 +414,7 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
           dogCount,
           finalResult,
           status: 'completed',
-        }).catch(err => console.error('Error saving completed survey:', err))
+        }).catch(err => { /* Error saving completed survey */ })
       }
     } else {
       // Bir sonraki anket sayfasına geç

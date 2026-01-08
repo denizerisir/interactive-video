@@ -214,7 +214,6 @@ const testUsers = [
 
 export const seedTestUsers = async () => {
   try {
-    console.log('Test kullanıcıları ekleniyor...')
     let successCount = 0
     let skipCount = 0
 
@@ -232,14 +231,11 @@ export const seedTestUsers = async () => {
           createdAt: serverTimestamp(),
         })
 
-        console.log(`✓ ${userData.email} (Auth + Firestore) eklendi`)
         successCount++
       } catch (error) {
         if (error.code === 'auth/email-already-exists') {
-          console.warn(`⊘ ${userData.email} zaten mevcut, atlanıyor`)
           skipCount++
         } else if (error.message.includes('email-already-in-use')) {
-          console.warn(`⊘ ${userData.email} zaten mevcut, atlanıyor`)
           skipCount++
         } else {
           throw error
@@ -247,19 +243,9 @@ export const seedTestUsers = async () => {
       }
     }
 
-    console.log('✅ Test kullanıcıları başarıyla eklendi!')
-    console.log(`Başarılı: ${successCount}/${testUsers.length}`)
-    if (skipCount > 0) console.log(`Atlanan (zaten var): ${skipCount}`)
-    console.log('Dağılım:')
-    console.log('  AB + Kontrol: 5')
-    console.log('  AB + Deney: 5')
-    console.log('  C1 + Kontrol: 5')
-    console.log('  C1 + Deney: 5')
-    console.log('Şifre: test1234')
     return successCount
 
   } catch (error) {
-    console.error('Test kullanıcıları eklenirken hata:', error)
     throw error
   }
 }

@@ -27,7 +27,7 @@ export const registerUser = async (email, password, fullName, age, education, in
     } catch (error) {
       // Yetkilendirme hatası aldıysak, devam et (Firestore rules sorunu)
       if (!error.message.includes('kotası')) {
-        console.warn('Kategori kontrolü yapılamadı, devam ediliyor:', error.message)
+        // Kategori kontrolü yapılamadı
       } else {
         throw error
       }
@@ -54,7 +54,6 @@ export const registerUser = async (email, password, fullName, age, education, in
       createdAt: serverTimestamp(),
     })
   } catch (error) {
-    console.error('Error registering user:', error)
     throw new Error(`Kayıt başarısız: ${error.message}`)
   }
 }
@@ -86,7 +85,6 @@ export const loginUser = async (emailOrName, password) => {
     const userCredential = await signInWithEmailAndPassword(auth, email, password)
     return userCredential.user
   } catch (error) {
-    console.error('Error logging in:', error)
     throw new Error(`Giriş başarısız: ${error.message}`)
   }
 }
@@ -95,26 +93,21 @@ export const logoutUser = async () => {
   try {
     await firebaseSignOut(auth)
   } catch (error) {
-    console.error('Error logging out:', error)
     throw new Error(`Çıkış başarısız: ${error.message}`)
   }
 }
 
 export const getUserData = async (uid) => {
   try {
-    console.log('🔍 Firestore\'tan getUserData aranıyor, UID:', uid)
     const docRef = doc(db, 'users', uid)
     const docSnap = await getDoc(docRef)
 
     if (docSnap.exists()) {
-      console.log('✅ Kullanıcı bulundu:', docSnap.data())
       return { uid, ...docSnap.data() }
     }
 
-    console.log('⚠️ Firestore\'da uid:', uid, 'için kullanıcı bulunamadı')
     return null
   } catch (error) {
-    console.error('Error fetching user data:', error)
     throw new Error(`Kullanıcı verisi alınamadı: ${error.message}`)
   }
 }
