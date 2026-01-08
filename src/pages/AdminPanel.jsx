@@ -2,17 +2,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import SurveyResponsesPanel from '../components/SurveyResponsesPanel'
 import UserManagementPanel from '../components/UserManagementPanel'
+import WelcomeMessagePanel from '../components/WelcomeMessagePanel'
 import { useAuth } from '../contexts/AuthContext'
 import { useSessionTimeout } from '../hooks/useSessionTimeout.js'
 import { seedTestUsers } from '../scripts/seedTestUsers.js'
 import { logoutUser } from '../services/auth.service.js'
 import {
   deleteTestUsers,
+  deleteVideosByGroup,
   getAllUsers,
   getSurveyConfig,
   getSurveyResponses,
   publishSurveyConfig,
-  saveSurveyConfig
+  saveSurveyConfig,
+  seedVideosByGroup
 } from '../services/database.service.js'
 
 // Sidebar Component
@@ -53,6 +56,17 @@ const AdminSidebar = ({ activeMenu, setActiveMenu, navigate }) => {
           <span className="font-medium">Kullanıcıları Yönet</span>
         </button>
 
+        <button
+          onClick={() => setActiveMenu('welcome')}
+          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'welcome'
+            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
+            : 'hover:bg-surface-container-high'
+            }`}
+        >
+          <span className="material-symbols-rounded">waving_hand</span>
+          <span className="font-medium">Hoş Geldiniz</span>
+        </button>
+
         <div className="border-t border-outline my-4 pt-4">
           <button
             onClick={() => navigate('/')}
@@ -68,7 +82,7 @@ const AdminSidebar = ({ activeMenu, setActiveMenu, navigate }) => {
 }
 
 // Survey Builder Component
-const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
+const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, handleSeedVideos, handleDeleteVideos, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
   return (
     <div className="p-6 space-y-4 overflow-y-auto">
       <h2 className="text-2xl font-bold mb-6">Anket Hazırla</h2>
@@ -77,6 +91,24 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
       <div className="border border-outline rounded-lg p-4 bg-surface-container-high/40 space-y-4">
         {/* Save & Publish */}
         <div className="flex gap-2">
+          {handleSeedVideos && (
+            <button
+              onClick={handleSeedVideos}
+              className="px-3 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition flex items-center gap-2"
+            >
+              <span className="material-symbols-rounded text-base">video_library</span>
+              Test Video Verisi Ekle
+            </button>
+          )}
+          {handleDeleteVideos && (
+            <button
+              onClick={handleDeleteVideos}
+              className="px-3 py-2 text-sm bg-red-600 text-white rounded hover:bg-red-700 transition flex items-center gap-2"
+            >
+              <span className="material-symbols-rounded text-base">delete_sweep</span>
+              Test Video Verisi Sil
+            </button>
+          )}
           <button
             onClick={handleSaveDraft}
             className="px-3 py-2 text-sm bg-outline text-on-surface rounded hover:bg-outline/70 transition"
@@ -388,7 +420,7 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
                   >
                     <div className="flex justify-between items-center gap-2">
                       <div className="flex-1">
-                        <span className="font-medium block">{item.v.label}</span>
+                        <span className="font-medium block">{idx + 1}. {item.v.label}</span>
                         <span className={`text-xs px-2 py-0.5 rounded inline-block mt-1 ${item.v.group === 'Kontrol' ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400' :
                           item.v.group === 'Deney' ? 'bg-green-500/20 text-green-600 dark:text-green-400' :
                             'bg-gray-500/20 text-gray-600 dark:text-gray-400'
@@ -520,22 +552,53 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   const loadAllData = useCallback(async () => {
     setLoading(true)
     try {
-      const [allUsers, config, resp] = await Promise.all([
+      // Tüm üç grubu paralel olarak yükle
+      const [allUsers, configTumu, configKontrol, configDeney, resp] = await Promise.all([
         getAllUsers(),
-        getSurveyConfig(),
+        getSurveyConfig('Tümü'),
+        getSurveyConfig('Kontrol'),
+        getSurveyConfig('Deney'),
         getSurveyResponses(),
       ])
       setUsers(allUsers || [])
       setResponses(resp || [])
-      if (config) {
-        setSurveyConfig(config)
-        const migratedVideos = migrateVideosToGroups(config.videos || [])
+
+      // Mevcut sekmeden config'i al
+      let activeConfig, videos, questions
+
+      if (videoGroupTab === 'Tümü') {
+        activeConfig = configTumu
+        videos = activeConfig?.videos || []
+        questions = activeConfig?.questions || []
+      } else if (videoGroupTab === 'Kontrol') {
+        activeConfig = configKontrol
+        videos = activeConfig?.videos || []
+        questions = []
+      } else {
+        activeConfig = configDeney
+        videos = activeConfig?.videos || []
+        questions = []
+      }
+
+      console.log(`📊 ${videoGroupTab} grubu yüklendi:`, { videoCount: videos?.length || 0, hasConfig: !!activeConfig })
+
+      if (activeConfig) {
+        setSurveyConfig(activeConfig)
         setSurveyDraft({
-          videos: migratedVideos,
-          questions: config.questions || [],
-          published: !!config.published,
-          triggerMode: config.triggerMode || 'test',
-          triggerTime: config.triggerTime || 5
+          videos,
+          questions,
+          published: !!activeConfig.published,
+          triggerMode: activeConfig.triggerMode || 'test',
+          triggerTime: activeConfig.triggerTime || 5
+        })
+      } else {
+        // Hiçbir config yoksa boş draft
+        setSurveyDraft({
+          videos: [],
+          questions: videoGroupTab === 'Tümü' ? [] : [],
+          published: false,
+          triggerMode: 'test',
+          triggerTime: 5
         })
       }
     } catch (error) {
@@ -543,11 +606,11 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [videoGroupTab])
 
   useEffect(() => {
     loadAllData()
-  }, [loadAllData])
+  }, [loadAllData, videoGroupTab])
 
   const normalizeVideo = (v) => {
     if (!v) return { label: '', url: '', group: 'Kontrol', generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' }
@@ -582,9 +645,8 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     if (editingVideoIndex === null && !videoForm.url.trim()) return
 
     const normalizedVideo = normalizeVideo({ ...videoForm, group: videoGroupTab })
-    if (!['Kontrol', 'Deney'].includes(normalizedVideo.group)) {
-      normalizedVideo.group = videoGroupTab || 'Kontrol'
-    }
+    // Grup alanını aktif tabdan ayarla - Tümü sekmesinde kaydedilen videolar "Tümü" olarak kalmalı
+    normalizedVideo.group = videoGroupTab
 
     if (editingVideoIndex !== null) {
       setSurveyDraft(prev => {
@@ -678,8 +740,9 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handleSaveDraft = async () => {
     try {
-      await saveSurveyConfig(surveyDraft)
-      alert('Taslak kaydedildi')
+      console.log(`💾 ${videoGroupTab} Grubu Kaydedilecek:`, surveyDraft)
+      await saveSurveyConfig(surveyDraft, videoGroupTab)
+      alert(`${videoGroupTab} grubu taslağı kaydedildi`)
     } catch (error) {
       alert('Hata: ' + error.message)
     }
@@ -687,8 +750,9 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
 
   const handlePublish = async () => {
     try {
-      await publishSurveyConfig(surveyDraft)
-      alert('Anket yayınlandı')
+      console.log(`📢 ${videoGroupTab} Grubu Yayınlanacak:`, surveyDraft)
+      await publishSurveyConfig(surveyDraft, videoGroupTab)
+      alert(`${videoGroupTab} grubu anketi yayınlandı`)
       setSurveyConfig(surveyDraft)
     } catch (error) {
       alert('Hata: ' + error.message)
@@ -725,6 +789,36 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }
 
+  const handleSeedVideos = async () => {
+    if (!window.confirm('Kontrol Grubu ve Deney Grubu için örnek videoları eklemek istediğinize emin misiniz?')) return
+
+    setLoading(true)
+    try {
+      const result = await seedVideosByGroup()
+      alert(`✅ Videoları seed ettim!\n\nKontrol Grubu: ${result.kontrolVideos.length} video\nDeney Grubu: ${result.deneyVideos.length} video`)
+      await loadAllData()
+    } catch (error) {
+      alert('Hata: ' + error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleDeleteVideos = async () => {
+    if (!window.confirm('Kontrol Grubu ve Deney Grubu tüm videoları silmek istediğinize emin misiniz?')) return
+
+    setLoading(true)
+    try {
+      await deleteVideosByGroup()
+      alert('✅ Test videoları silindi!')
+      await loadAllData()
+    } catch (error) {
+      alert('Hata: ' + error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   if (userData?.group !== 'Admin') {
     return <div className="p-6">Erişim Reddedildi</div>
   }
@@ -747,13 +841,19 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
           </button>
           <h1 className="text-xl font-bold text-primary dark:text-primary-light">Admin Panel</h1>
         </div>
-        <button
-          onClick={() => logoutUser().then(() => navigate('/login'))}
-          className="px-4 py-2 bg-error text-white rounded hover:bg-opacity-90 transition flex items-center gap-2"
-        >
-          <span className="material-symbols-rounded text-base">logout</span>
-          Çıkış Yap
-        </button>
+        <div className="flex items-center gap-6">
+          <div className="text-right">
+            <div className="text-sm font-medium">{userData?.fullName || 'Admin'}</div>
+            <div className="text-xs text-on-surface-variant">{userData?.email}</div>
+          </div>
+          <button
+            onClick={() => logoutUser().then(() => navigate('/login'))}
+            className="px-4 py-2 bg-error text-white rounded hover:bg-opacity-90 transition flex items-center gap-2"
+          >
+            <span className="material-symbols-rounded text-base">logout</span>
+            Çıkış Yap
+          </button>
+        </div>
       </nav>
 
       {/* Main Content */}
@@ -791,6 +891,8 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   setEditingQuestionIndex={setEditingQuestionIndex}
                   handleSaveDraft={handleSaveDraft}
                   handlePublish={handlePublish}
+                  handleSeedVideos={handleSeedVideos}
+                  handleDeleteVideos={handleDeleteVideos}
                   surveyConfig={surveyConfig}
                   loadAllData={loadAllData}
                   handleSeedTestUsers={handleSeedTestUsers}
@@ -819,6 +921,10 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                   handleSeedTestUsers={handleSeedTestUsers}
                   handleDeleteTestUsers={handleDeleteTestUsers}
                 />
+              )}
+
+              {activeMenu === 'welcome' && (
+                <WelcomeMessagePanel onRefresh={loadAllData} />
               )}
             </>
           )}

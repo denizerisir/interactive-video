@@ -1,5 +1,6 @@
+import { createUserWithEmailAndPassword } from 'firebase/auth'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
-import { db } from '../config/firebase.js'
+import { auth, db } from '../config/firebase.js'
 
 const testUsers = [
   // AB + Kontrol (5 kişi)
@@ -214,23 +215,48 @@ const testUsers = [
 export const seedTestUsers = async () => {
   try {
     console.log('Test kullanıcıları ekleniyor...')
+    let successCount = 0
+    let skipCount = 0
 
     for (const userData of testUsers) {
-      await addDoc(collection(db, 'users'), {
-        ...userData,
-        password: 'test1234',
-        createdAt: serverTimestamp(),
-      })
-      console.log(`✓ ${userData.email} eklendi`)
+      try {
+        // Firebase Authentication'a kullanıcı oluştur
+        const userCredential = await createUserWithEmailAndPassword(auth, userData.email, 'test1234')
+        const uid = userCredential.user.uid
+
+        // Firestore'a kullanıcı kaydet
+        await addDoc(collection(db, 'users'), {
+          ...userData,
+          password: 'test1234',
+          uid,
+          createdAt: serverTimestamp(),
+        })
+
+        console.log(`✓ ${userData.email} (Auth + Firestore) eklendi`)
+        successCount++
+      } catch (error) {
+        if (error.code === 'auth/email-already-exists') {
+          console.warn(`⊘ ${userData.email} zaten mevcut, atlanıyor`)
+          skipCount++
+        } else if (error.message.includes('email-already-in-use')) {
+          console.warn(`⊘ ${userData.email} zaten mevcut, atlanıyor`)
+          skipCount++
+        } else {
+          throw error
+        }
+      }
     }
 
-    console.log('✓ Tüm test kullanıcıları başarıyla eklendi!')
-    console.log(`Toplam: ${testUsers.length} kullanıcı`)
-    console.log('AB + Kontrol: 5')
-    console.log('AB + Deney: 5')
-    console.log('C1 + Kontrol: 5')
-    console.log('C1 + Deney: 5')
+    console.log('✅ Test kullanıcıları başarıyla eklendi!')
+    console.log(`Başarılı: ${successCount}/${testUsers.length}`)
+    if (skipCount > 0) console.log(`Atlanan (zaten var): ${skipCount}`)
+    console.log('Dağılım:')
+    console.log('  AB + Kontrol: 5')
+    console.log('  AB + Deney: 5')
+    console.log('  C1 + Kontrol: 5')
+    console.log('  C1 + Deney: 5')
     console.log('Şifre: test1234')
+    return successCount
 
   } catch (error) {
     console.error('Test kullanıcıları eklenirken hata:', error)

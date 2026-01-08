@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loginUser, registerUser } from '../services/auth.service.js'
+import { getWelcomeMessage } from '../services/database.service.js'
 
 const LoginPage = ({ toggleTheme, isDark }) => {
   const [isLogin, setIsLogin] = useState(true)
@@ -13,7 +14,20 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const [group, setGroup] = useState('Kontrol')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [welcomeMessage, setWelcomeMessage] = useState(null)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    const loadWelcomeMessage = async () => {
+      try {
+        const message = await getWelcomeMessage()
+        setWelcomeMessage(message)
+      } catch (error) {
+        console.error('Error loading welcome message:', error)
+      }
+    }
+    loadWelcomeMessage()
+  }, [])
 
   // Ad/Soyaddan otomatik email oluştur
   const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
@@ -137,11 +151,11 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3edf7] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#f3edf7] flex flex-col items-center justify-center p-4">
       <div className="bg-white rounded-md3-xl shadow-lg w-full max-w-md p-10">
         <header className="text-center mb-8">
-          <h1 className="text-3xl font-medium text-gray-900 mb-2">İnteraktif Video</h1>
-          <p className="text-gray-600">Hoş Geldiniz</p>
+          <h1 className="text-3xl font-medium text-gray-900 mb-2">{welcomeMessage?.title || 'İnteraktif Video'}</h1>
+          <p className="text-gray-600">{welcomeMessage?.subtitle || 'Hoş Geldiniz'}</p>
         </header>
 
         <div className="flex bg-gray-200 rounded-2xl p-1 mb-8">
@@ -191,6 +205,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
             />
           </div>
+
 
           {!isLogin && (
             <>
@@ -265,7 +280,13 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           </button>
         </form>
       </div>
-    </div >
+
+      {welcomeMessage?.description && (
+        <div className="text-center mt-6 p-4 bg-white-50 rounded-lg w-full max-w-md">
+          <p className="text-sm text-gray-600 whitespace-pre-wrap">{welcomeMessage.description}</p>
+        </div>
+      )}
+    </div>
   )
 }
 

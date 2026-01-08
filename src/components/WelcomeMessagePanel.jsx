@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react'
+import { getWelcomeMessage, saveWelcomeMessage } from '../services/database.service.js'
+
+const WelcomeMessagePanel = ({ onRefresh }) => {
+  const [welcomeMessage, setWelcomeMessage] = useState({
+    title: 'İnteraktif Video',
+    subtitle: 'Hoş Geldiniz',
+    description: ''
+  })
+  const [loading, setLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+
+  useEffect(() => {
+    loadWelcomeMessage()
+  }, [])
+
+  const loadWelcomeMessage = async () => {
+    setLoading(true)
+    try {
+      const message = await getWelcomeMessage()
+      if (message) {
+        setWelcomeMessage(message)
+      }
+    } catch (error) {
+      console.error('Error loading welcome message:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSave = async () => {
+    setIsSaving(true)
+    try {
+      await saveWelcomeMessage(welcomeMessage)
+      alert('✅ Giriş Açıklaması kaydedildi!')
+      if (onRefresh) onRefresh()
+    } catch (error) {
+      alert('Hata: ' + error.message)
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="p-6 flex items-center justify-center">
+        <div className="text-on-surface-variant">Veriler yükleniyor...</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-6 space-y-4 overflow-y-auto">
+      <h2 className="text-2xl font-bold mb-6">Hoş Geldiniz Mesajı</h2>
+
+      <div className="border border-outline rounded-lg p-6 bg-surface-container-high/40 space-y-4">
+        {/* Başlık */}
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-on-surface">Başlık</label>
+          <input
+            type="text"
+            value={welcomeMessage.title}
+            onChange={(e) =>
+              setWelcomeMessage({ ...welcomeMessage, title: e.target.value })
+            }
+            placeholder="Örn: İnteraktif Video"
+            className="w-full px-4 py-2 rounded border border-outline bg-surface-container text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary"
+          />
+        </div>
+
+        {/* Alt Başlık */}
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-on-surface">Alt Başlık</label>
+          <input
+            type="text"
+            value={welcomeMessage.subtitle}
+            onChange={(e) =>
+              setWelcomeMessage({ ...welcomeMessage, subtitle: e.target.value })
+            }
+            placeholder="Örn: Hoş Geldiniz"
+            className="w-full px-4 py-2 rounded border border-outline bg-surface-container text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary"
+          />
+        </div>
+
+        {/* Açıklama */}
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-on-surface">Açıklama Metni</label>
+          <textarea
+            value={welcomeMessage.description}
+            onChange={(e) =>
+              setWelcomeMessage({ ...welcomeMessage, description: e.target.value })
+            }
+            placeholder="Giriş sayfasında gösterilecek açıklama metni..."
+            rows="6"
+            className="w-full px-4 py-2 rounded border border-outline bg-surface-container text-on-surface placeholder-on-surface-variant focus:outline-none focus:border-primary resize-none"
+          />
+        </div>
+
+        {/* Ön İzleme */}
+        <div className="bg-surface-container p-4 rounded border border-outline/50 space-y-2">
+          <h3 className="text-xs font-semibold text-on-surface-variant">Ön İzleme</h3>
+          <div className="space-y-1">
+            <p className="text-lg font-bold text-on-surface">{welcomeMessage.title}</p>
+            <p className="text-sm text-on-surface-variant">{welcomeMessage.subtitle}</p>
+            {welcomeMessage.description && (
+              <p className="text-xs text-on-surface-variant mt-2 whitespace-pre-wrap">
+                {welcomeMessage.description}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Butonlar */}
+        <div className="flex gap-3 pt-4">
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className="flex-1 px-4 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition disabled:opacity-50"
+          >
+            {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
+          </button>
+          <button
+            onClick={loadWelcomeMessage}
+            className="px-4 py-2 border border-outline text-on-surface rounded hover:bg-surface-container-high transition"
+          >
+            İptal
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default WelcomeMessagePanel

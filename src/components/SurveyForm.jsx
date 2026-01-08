@@ -30,7 +30,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
   useEffect(() => {
     const load = async () => {
       try {
-        const config = await getSurveyConfig()
+        const config = await getSurveyConfig('Tümü')
         if (config?.published && Array.isArray(config.questions) && config.questions.length) {
           setCustomSurvey(config)
           setIsDynamicSurvey(true)
@@ -605,8 +605,8 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
             onClick={handleNext}
             disabled={isSubmitting && surveyPage === 3}
             className={`px-8 py-3 rounded-md3-full transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg ${isSubmitting && surveyPage === 3
-                ? 'bg-outline text-on-surface-variant cursor-not-allowed'
-                : 'bg-primary text-on-primary hover:bg-primary-dark'
+              ? 'bg-outline text-on-surface-variant cursor-not-allowed'
+              : 'bg-primary text-on-primary hover:bg-primary-dark'
               }`}
           >
             {surveyPage === 3 ? (

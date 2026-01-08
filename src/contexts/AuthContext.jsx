@@ -24,11 +24,19 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('🔐 Auth State Changed:', user?.email)
       setCurrentUser(user)
 
       if (user) {
-        const data = await getUserData(user.uid)
-        setUserData(data)
+        try {
+          console.log('👤 getUserData çağrılıyor:', user.uid)
+          const data = await getUserData(user.uid)
+          console.log('✅ userData yüklendi:', data)
+          setUserData(data)
+        } catch (error) {
+          console.error('❌ userData yükleme hatası:', error)
+          setUserData(null)
+        }
       } else {
         setUserData(null)
       }

@@ -39,6 +39,9 @@ export const registerUser = async (email, password, fullName, age, education, in
     // Grup random ataması (Kontrol veya Deney)
     const group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
 
+    // Tüm yeni kayıtlı kullanıcılar otomatik onaylı olur
+    const isApproved = true
+
     await setDoc(doc(db, 'users', user.uid), {
       email: email || `user_${Date.now()}@temp.local`,
       fullName,
@@ -47,7 +50,7 @@ export const registerUser = async (email, password, fullName, age, education, in
       income,
       type: category,
       group,
-      isApproved: false,
+      isApproved,
       createdAt: serverTimestamp(),
     })
   } catch (error) {
@@ -99,13 +102,16 @@ export const logoutUser = async () => {
 
 export const getUserData = async (uid) => {
   try {
+    console.log('🔍 Firestore\'tan getUserData aranıyor, UID:', uid)
     const docRef = doc(db, 'users', uid)
     const docSnap = await getDoc(docRef)
 
     if (docSnap.exists()) {
+      console.log('✅ Kullanıcı bulundu:', docSnap.data())
       return { uid, ...docSnap.data() }
     }
 
+    console.log('⚠️ Firestore\'da uid:', uid, 'için kullanıcı bulunamadı')
     return null
   } catch (error) {
     console.error('Error fetching user data:', error)

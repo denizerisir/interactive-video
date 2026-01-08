@@ -65,7 +65,7 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
             className="px-3 py-2 bg-secondary text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
           >
             <span className="material-symbols-rounded text-base">group_add</span>
-            Test Verisi Ekle
+            Test User Verisi Ekle
           </button>
         )}
         {handleDeleteTestUsers && (
@@ -74,7 +74,7 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
             className="px-3 py-2 bg-error text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
           >
             <span className="material-symbols-rounded text-base">delete</span>
-            Test Verilerini Sil
+            Test User Verilerini Sil
           </button>
         )}
       </div>
