@@ -96,6 +96,7 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
                             <thead>
                               <tr className="bg-surface-dim">
                                 <th className="border border-outline/40 px-2 py-1 text-left">Aşama</th>
+                                <th className="border border-outline/40 px-2 py-1 text-left">Soru</th>
                                 <th className="border border-outline/40 px-2 py-1 text-left">Seçim</th>
                               </tr>
                             </thead>
@@ -111,9 +112,11 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, onRefresh, onDel
                                   const stageNum = parseInt(key.split('_')[1])
                                   const video = videosList[stageNum - 1]
                                   const videoLabel = video?.label || `Video ${stageNum}`
+                                  const videoQuestion = video?.generalQuestion || video?.question || video?.description || '-'
                                   return (
                                     <tr key={key}>
                                       <td className="border border-outline/40 px-2 py-1">{stageNum}. {videoLabel}</td>
+                                      <td className="border border-outline/40 px-2 py-1">{videoQuestion}</td>
                                       <td className="border border-outline/40 px-2 py-1">{choice}</td>
                                     </tr>
                                   )
