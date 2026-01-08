@@ -161,7 +161,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       })
       onPageComplete(payload)
     } catch (error) {
-      console.error('Dynamic survey save error:', error)
+      // Dynamic survey save error
       alert(`Anket kaydedilirken hata: ${error.message}`)
       setIsSubmitting(false)
     }
@@ -204,7 +204,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       try {
         const completeData = { ...surveyData, ...formData }
         if (!currentUser?.uid) {
-          console.error('Survey save skipped: currentUser missing')
+          // Survey save skipped: currentUser missing
           alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
           setIsSubmitting(false)
           return
@@ -215,13 +215,12 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
           finalResult: finalResult || null,
         }
 
-        // console.log('Survey data to save:', { uid: currentUser.uid, data: responsePayload })
         await saveSurveyResponse({
           userId: currentUser.uid,
           response: responsePayload,
           userMeta: { email: currentUser.email, type: userData?.type },
         })
-        // console.log('Survey data saved successfully')
+
       } catch (error) {
         // Error saving survey
         alert(`Anket kaydedilirken hata: ${error.message}`)

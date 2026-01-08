@@ -125,6 +125,10 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
 
         {/* Tabs */}
         <div>
+          <div className="flex items-center gap-3 mb-3">
+            <span className="material-symbols-rounded text-primary">admin_panel_settings</span>
+            <h3 className="text-sm font-semibold text-primary dark:text-primary-light">Admin Grubu Anketi</h3>
+          </div>
           <div className="flex gap-2 border-b border-outline">
             {['Tümü', 'Kontrol', 'Deney'].map(group => (
               <button
@@ -579,8 +583,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         videos = activeConfig?.videos || []
         questions = []
       }
-
-      // console.log(`📊 ${videoGroupTab} grubu yüklendi:`, { videoCount: videos?.length || 0, hasConfig: !!activeConfig })
 
       if (activeConfig) {
         setSurveyConfig(activeConfig)

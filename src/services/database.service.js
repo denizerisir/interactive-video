@@ -128,19 +128,17 @@ export const deleteTestUsers = async () => {
       if (data.email && data.email.endsWith('@example.com')) {
         // Firestore'dan sil
         await deleteDoc(doc(db, 'users', docSnap.id))
-        // console.log(`✓ Firestore'dan silindi: ${data.email}`)
         deletedCount++
 
         // Firebase Auth'tan da silebilmek için uid varsa, Admin SDK gerekir
         // Client-side'da direkt silemeyiz, ancak Firestore'da uid kaydettikten sonra
         // backend/admin script ile silebiliriz
         if (data.uid) {
-          // console.log(`  (uid: ${data.uid} - Admin script ile Auth'tan silinebilir)`)
+          // Admin script ile Auth'tan silinebilir
         }
       }
     }
 
-    // console.log(`✅ ${deletedCount} test kullanıcısı Firestore'dan silindi`)
     return deletedCount
   } catch (error) {
 
@@ -244,7 +242,7 @@ export const migrateLegacySurveys = async (surveyId = ACTIVE_SURVEY_ID) => {
 
     await Promise.all(migrations)
   } catch (error) {
-    console.error('Error migrating legacy surveys:', error)
+
     throw new Error(`Veri taşıma başarısız: ${error.message}`)
   }
 }
@@ -351,10 +349,8 @@ export const deleteVideosByGroup = async () => {
       updatedAt: serverTimestamp(),
     }, { merge: true });
 
-    // console.log('✅ Kontrol ve Deney grubu videoları silindi');
     return true;
   } catch (error) {
-    console.error('Error deleting videos:', error);
     throw new Error(`Video silme işlemi başarısız: ${error.message}`);
   }
 }

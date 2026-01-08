@@ -22,7 +22,7 @@ const WelcomeMessagePanel = ({ onRefresh }) => {
         setWelcomeMessage(message)
       }
     } catch (error) {
-      console.error('Error loading welcome message:', error)
+      // Error loading welcome message
     } finally {
       setLoading(false)
     }
