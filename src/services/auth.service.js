@@ -100,6 +100,23 @@ export const registerUser = async (email, password, fullName, age, education, in
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
 
+    // Debug info to help diagnose group-assignment issues in production
+    const assignmentDebug = {
+      category,
+      kontrolCount: typeof kontrolCount !== 'undefined' ? kontrolCount : null,
+      deneyCount: typeof deneyCount !== 'undefined' ? deneyCount : null,
+      lastGroup: typeof lastGroup !== 'undefined' ? lastGroup : null,
+      chosenGroup: group,
+      decidedAt: serverTimestamp(),
+    }
+    try {
+      // write debug info into user doc for later inspection
+      await setDoc(doc(db, 'users', user.uid), { assignmentDebug }, { merge: true })
+    } catch (dbgErr) {
+      // ignore debug write failures
+      console.warn('Assignment debug write failed:', dbgErr.message)
+    }
+
     // Tüm yeni kayıtlı kullanıcılar otomatik onaylı olur
     const isApproved = true
 
