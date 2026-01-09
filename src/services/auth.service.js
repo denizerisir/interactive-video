@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth'
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
-import { getCategoryCount } from './database.service.js'
+import { getCategoryCount, getGroupCount, getLastRegisteredGroup } from './database.service.js'
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
@@ -44,14 +44,51 @@ export const registerUser = async (email, password, fullName, age, education, in
         throw new Error(`${category} kategorisinin her iki grubu da dolmuştur (Kontrol: 50/50, Deney: 50/50). Lütfen daha sonra tekrar deneyin.`)
       }
 
-      // Bir grup dolu ise diğerine ata
-      if (kontrolCount >= 50) {
-        group = 'Deney'
-      } else if (deneyCount >= 50) {
-        group = 'Kontrol'
-      } else {
-        // Her iki grup da boş ise random ata
-        group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+      // Yeni kural: Eğer en son kayıt "Deney" ise bir sonraki mutlaka "Kontrol" olmalı (kapasite izin veriyorsa)
+      try {
+        const lastGroup = await getLastRegisteredGroup(category)
+
+        if (lastGroup === 'Deney') {
+          // Eğer son Deney ise, Kontrol'e atamaya çalış (kapasite izin veriyorsa)
+          if (kontrolCount < 50) {
+            group = 'Kontrol'
+          } else if (deneyCount < 50) {
+            group = 'Deney'
+          }
+        } else if (lastGroup === 'Kontrol') {
+          // Eğer son Kontrol ise, Deney'e atamaya çalış (kapasite izin veriyorsa)
+          if (deneyCount < 50) {
+            group = 'Deney'
+          } else if (kontrolCount < 50) {
+            group = 'Kontrol'
+          }
+        } else {
+          // lastGroup bilinmiyorsa normal kapasite kurallarına göre devam et
+          if (kontrolCount >= 50 && deneyCount < 50) {
+            group = 'Deney'
+          } else if (deneyCount >= 50 && kontrolCount < 50) {
+            group = 'Kontrol'
+          } else if (kontrolCount < 50 && deneyCount < 50) {
+            group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+          } else if (kontrolCount < 50) {
+            group = 'Kontrol'
+          } else {
+            group = 'Deney'
+          }
+        }
+      } catch (e) {
+        // Eğer son kayıt bilgisi alınamazsa mevcut mantıkla devam et
+        if (kontrolCount >= 50 && deneyCount < 50) {
+          group = 'Deney'
+        } else if (deneyCount >= 50 && kontrolCount < 50) {
+          group = 'Kontrol'
+        } else if (kontrolCount < 50 && deneyCount < 50) {
+          group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+        } else if (kontrolCount < 50) {
+          group = 'Kontrol'
+        } else {
+          group = 'Deney'
+        }
       }
     } catch (error) {
       if (error.message.includes('dolmuştur')) {

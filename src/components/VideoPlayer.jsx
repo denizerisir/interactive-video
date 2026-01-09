@@ -39,6 +39,8 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
   const [activeGroup, setActiveGroup] = useState(null)
 
   const videoRef = useRef(null)
+  const containerRef = useRef(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
   const TOTAL_STAGES = videoStages + surveyStageCount + 1
 
   useEffect(() => {
@@ -393,6 +395,32 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isPlaying, showSurvey])
 
+  // Fullscreen change sync
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(!!document.fullscreenElement)
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [])
+
+  const toggleFullscreen = async () => {
+    try {
+      const el = containerRef.current || document.documentElement
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen()
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen()
+        setIsFullscreen(true)
+      } else {
+        if (document.exitFullscreen) await document.exitFullscreen()
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen()
+        setIsFullscreen(false)
+      }
+    } catch (err) {
+      // ignore fullscreen errors
+    }
+  }
+
   const handleSurveyPageComplete = (pageData) => {
     const newSurveyData = { ...surveyData, ...pageData }
     setSurveyData(newSurveyData)
@@ -449,17 +477,21 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
 
         </div>
 
-        {/* Grup Bilgisi - Normal Kullanıcılar için */}
-        {userData?.group !== 'Admin' && userData?.group && (
-          <div className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 backdrop-blur-sm font-medium ${userData.group === 'Kontrol' ? 'bg-blue-600/80 text-white' :
-            userData.group === 'Deney' ? 'bg-green-600/80 text-white' : 'bg-gray-500/80 text-white'
-            }`}>
-            <span className="material-symbols-rounded text-base">
-              {userData.group === 'Kontrol' ? 'science' : 'biotech'}
-            </span>
-            <span>{userData.group} Grubu</span>
-          </div>
-        )}
+        <div className="flex items-center gap-3">
+          {/* Grup Bilgisi - Normal Kullanıcılar için */}
+          {userData?.group !== 'Admin' && userData?.group && (
+            <div className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 backdrop-blur-sm font-medium ${userData.group === 'Kontrol' ? 'bg-blue-600/80 text-white' :
+              userData.group === 'Deney' ? 'bg-green-600/80 text-white' : 'bg-gray-500/80 text-white'
+              }`}>
+              <span className="material-symbols-rounded text-base">
+                {userData.group === 'Kontrol' ? 'science' : 'biotech'}
+              </span>
+              <span>{userData.group} Grubu</span>
+            </div>
+          )}
+
+          {/* fullscreen button is shown inside the player container */}
+        </div>
 
       </div>
 
@@ -493,7 +525,7 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
         </div>
       )}
 
-      <div className="relative w-full max-w-5xl aspect-video bg-black rounded-md3-large overflow-hidden shadow-2xl">
+      <div ref={containerRef} className="relative w-full max-w-5xl aspect-video bg-black rounded-md3-large overflow-hidden shadow-2xl">
         {/* Progress Badge */}
         <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
           <div className="bg-black/60 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2">
@@ -505,6 +537,16 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
               {currentStage === TOTAL_STAGES && 'Tamamlandı'}
             </span>
           </div>
+        </div>
+
+        {/* Fullscreen toggle inside player */}
+        <div className="absolute top-4 right-4 z-20">
+          <button
+            onClick={toggleFullscreen}
+            className="p-2 bg-black/40 hover:bg-black/30 text-white rounded-full transition"
+            title="Tam ekran">
+            <span className="material-symbols-rounded text-xl">{isFullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
+          </button>
         </div>
 
         {/* Video Element */}

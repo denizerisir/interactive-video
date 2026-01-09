@@ -1,15 +1,5 @@
 import { useState } from 'react'
 import { approveUser, unapproveUser, updateUser, deleteUser } from '../services/database.service.js'
-const handleDeleteUser = async (userId) => {
-  if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return
-  try {
-    await deleteUser(userId)
-    await loadAllData()
-    alert('Kullanıcı silindi')
-  } catch (error) {
-    alert('Hata: ' + error.message)
-  }
-}
 
 const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers, handleDeleteTestUsers }) => {
   const [selectedCategory, setSelectedCategory] = useState('all')
@@ -40,6 +30,17 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
         await approveUser(userId)
       }
       await loadAllData()
+    } catch (error) {
+      alert('Hata: ' + error.message)
+    }
+  }
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return
+    try {
+      await deleteUser(userId)
+      await loadAllData()
+      alert('Kullanıcı silindi')
     } catch (error) {
       alert('Hata: ' + error.message)
     }

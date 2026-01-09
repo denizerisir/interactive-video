@@ -2,10 +2,13 @@
 import {
   collection, deleteDoc, deleteField, doc, getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc
+  updateDoc,
+  where
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 import mediaJSON from '../scripts/seedVideos.js'
@@ -130,6 +133,24 @@ export const getGroupCount = async (category, group) => {
     return count
   } catch (error) {
     throw new Error(`Grup sayısı alınamadı: ${error.message}`)
+  }
+}
+
+// Verilen kategori için en son kaydın hangi gruba ait olduğunu döndürür (Kontrol / Deney)
+export const getLastRegisteredGroup = async (category) => {
+  try {
+    const usersQuery = query(
+      collection(db, 'users'),
+      where('type', '==', category),
+      orderBy('createdAt', 'desc'),
+      limit(1)
+    )
+    const snapshot = await getDocs(usersQuery)
+    if (snapshot.empty) return null
+    const data = snapshot.docs[0].data()
+    return data.group || null
+  } catch (error) {
+    throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`)
   }
 }
 

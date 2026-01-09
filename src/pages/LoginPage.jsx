@@ -188,14 +188,15 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2 disabled">E-posta *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2 disabled">E-posta</label>
             <input
               type="email"
               placeholder="E-posta"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
+              required={isLogin}
+              disabled={!isLogin}
+              className={`w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition ${isLogin ? '' : 'bg-gray-100 cursor-not-allowed'}`}
             />
           </div>
 
@@ -203,7 +204,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
             <label className="block text-sm font-medium text-gray-700 mb-2">{isLogin ? 'Şifre *' : 'Şifre'}</label>
             <input
               type="password"
-              placeholder="Şifrenizi belirleyin"
+              placeholder="Şifreniz"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required={isLogin}
