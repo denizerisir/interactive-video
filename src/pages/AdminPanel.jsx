@@ -679,18 +679,29 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   const handleDeleteResponse = async (idx) => {
     try {
       const responseToDelete = responses[idx]
-      const userRef = responseToDelete.userRef || responseToDelete.uid
-      const responseId = responseToDelete.id || responseToDelete.responseId
+      if (!responseToDelete) return
+
+      // response doküman id'si çeşitli alanlarda olabilir; önce uygun alanı al
+      const responseDocId = responseToDelete.uid || responseToDelete.id || responseToDelete.responseId || responseToDelete.userRef
+      if (!responseDocId) {
+        console.error('Silme başarısız: response id bulunamadı', responseToDelete)
+        return
+      }
 
       // Firestore'dan yanıtı sil
-      const db = (await import('firebase/firestore')).getFirestore()
-      const { doc, deleteDoc } = await import('firebase/firestore')
-      await deleteDoc(doc(db, 'users', userRef, 'responses', responseId))
+      const firestoreModule = await import('firebase/firestore')
+      const db = firestoreModule.getFirestore()
+      const { doc, deleteDoc } = firestoreModule
+
+      // Responses belgeleri `surveys/<surveyId>/responses/<docId>` altında tutuluyor
+      await deleteDoc(doc(db, 'surveys', 'current', 'responses', responseDocId))
 
       // State'i güncelle
       setResponses(prev => prev.filter((_, i) => i !== idx))
     } catch (error) {
-      /* Error deleting response */
+      console.error('Yanıt silme hatası', error)
+      // Kullanıcıya bilgi ver
+      try { alert('Yanıt silinirken hata oluştu. Konsolu kontrol edin.') } catch (e) { }
     }
   }
 
