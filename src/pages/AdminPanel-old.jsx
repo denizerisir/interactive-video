@@ -1642,7 +1642,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
                       <option value="İlkokul">İlkokul</option>
                       <option value="Ortaokul">Ortaokul</option>
                       <option value="Lise">Lise</option>
-                      <option value="Üniversite">Üniversite</option>
+                      <option value="Lisans">Lisans</option>
                       <option value="Yüksek Lisans">Yüksek Lisans</option>
                       <option value="Doktora">Doktora</option>
                     </select>

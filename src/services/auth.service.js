@@ -12,7 +12,7 @@ export const registerUser = async (email, password, fullName, age, education, in
     // Kategori otomatik ataması
     let category = 'C1'
     if (
-      (education === 'Üniversite' || education === 'Yüksek Lisans' || education === 'Doktora') &&
+      (education === 'Lisans' || education === 'Yüksek Lisans' || education === 'Doktora') &&
       (income === '60000-90000' || income === '90000+')
     ) {
       category = 'AB'

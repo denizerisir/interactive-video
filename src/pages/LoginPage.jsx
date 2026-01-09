@@ -36,7 +36,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
   // Ad/Soyaddan otomatik email oluştur
   const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
-    const highEducation = ['Üniversite', 'Yüksek Lisans', 'Doktora'].includes(educationLevel)
+    const highEducation = ['Lisans', 'Yüksek Lisans', 'Doktora'].includes(educationLevel)
     const highIncome = ['60000-90000', '90000+'].includes(incomeLevel)
 
     return (highEducation && highIncome) ? 'AB' : 'C1'
@@ -188,7 +188,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">E-posta *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2 disabled">E-posta *</label>
             <input
               type="email"
               placeholder="E-posta"
@@ -249,7 +249,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
                   <option value="İlkokul">İlkokul</option>
                   <option value="Ortaokul">Ortaokul</option>
                   <option value="Lise">Lise</option>
-                  <option value="Üniversite">Üniversite</option>
+                  <option value="Lisans">Lisans</option>
                   <option value="Yüksek Lisans">Yüksek Lisans</option>
                   <option value="Doktora">Doktora</option>
                 </select>
