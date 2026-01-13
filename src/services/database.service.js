@@ -2,11 +2,11 @@
 import {
   collection, deleteDoc, deleteField, doc, getDoc,
   getDocs,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
-  where
+  updateDoc
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
 import mediaJSON from '../scripts/seedVideos.js'
@@ -137,19 +137,27 @@ export const getGroupCount = async (category, group) => {
 // Verilen kategori için en son kaydın hangi gruba ait olduğunu döndürür (Kontrol / Deney)
 export const getLastRegisteredGroup = async (category) => {
   try {
-    // Firestore'da doğrudan createdAt'e göre sıralama ve limit(1)
+    // Tüm kullanıcıları createdAt'e göre sırala, Kontrol/Deney olan ilkini bul
     const usersQuery = query(
       collection(db, 'users'),
-      where('type', '==', category),
-      orderBy('createdAt', 'desc'),
-      limit(1)
-    )
-    const snapshot = await getDocs(usersQuery)
-    if (snapshot.empty) return null
-    const data = snapshot.docs[0].data()
-    return data?.group || null
+      orderBy('createdAt', 'desc')
+    );
+    const snapshot = await getDocs(usersQuery);
+    if (snapshot.empty) return null;
+    if (typeof window !== 'undefined') {
+      window.console.log('[DEBUG getLastRegisteredGroup] Tarayıcıda çalışıyor');
+    }
+    console.log('[DEBUG getLastRegisteredGroup] Tüm kullanıcılar:');
+    for (const docSnap of snapshot.docs) {
+      const data = docSnap.data();
+      console.log(`email: ${data.email}, group: ${data.group}`);
+      if (data?.group === 'Kontrol' || data?.group === 'Deney') {
+        return data.group;
+      }
+    }
+    return null;
   } catch (error) {
-    throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`)
+    throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`);
   }
 }
 

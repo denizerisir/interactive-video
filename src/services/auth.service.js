@@ -3,9 +3,9 @@ import {
   signOut as firebaseSignOut,
   signInWithEmailAndPassword,
 } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
-import { getCategoryCount, getGroupCount, getLastRegisteredGroup } from './database.service.js'
+import { getCategoryCount } from './database.service.js'
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
@@ -33,59 +33,40 @@ export const registerUser = async (email, password, fullName, age, education, in
       }
     }
 
-    // Grup atama mantığı: önce mevcut sayıları ve son kaydı kontrol et,
-    // eğer son kayıt varsa ona ters grup ver (Kontrol -> Deney, Deney -> Kontrol)
-    // kapasite sınırlarını (50) göz önünde bulundur.
-    let group = 'Kontrol'
-    let kontrolCount = 0
-    let deneyCount = 0
-    let lastGroup = null
-
+    // En basit grup atama: Son kayda bak, tersini ata
+    let group = 'Kontrol';
+    let lastGroup = null;
+    console.log('[DEBUG registerUser] getLastRegisteredGroup çağrılıyor...');
     try {
-      kontrolCount = await getGroupCount(category, 'Kontrol')
-      deneyCount = await getGroupCount(category, 'Deney')
-
-      // Her iki grup da dolmuşsa kayıt reddet
-      if (kontrolCount >= 50 && deneyCount >= 50) {
-        throw new Error(`${category} kategorisinin her iki grubu da dolmuştur (Kontrol: 50/50, Deney: 50/50). Lütfen daha sonra tekrar deneyin.`)
-      }
-
-      try {
-        lastGroup = await getLastRegisteredGroup(category)
-      } catch (e) {
-        lastGroup = null
-      }
-
-      if (lastGroup === 'Kontrol') {
-        if (deneyCount < 50) group = 'Deney'
-        else if (kontrolCount < 50) group = 'Kontrol'
-      } else if (lastGroup === 'Deney') {
-        if (kontrolCount < 50) group = 'Kontrol'
-        else if (deneyCount < 50) group = 'Deney'
-      } else {
-        // Eğer son grup bilinmiyorsa dengeye göre veya rastgele atama
-        if (kontrolCount >= 50 && deneyCount < 50) group = 'Deney'
-        else if (deneyCount >= 50 && kontrolCount < 50) group = 'Kontrol'
-        else if (kontrolCount < 50 && deneyCount < 50) group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
-        else if (kontrolCount < 50) group = 'Kontrol'
-        else group = 'Deney'
-      }
-    } catch (error) {
-      if (error.message.includes('dolmuştur')) throw error
-      // Eğer hata olursa, varsayılan 'Kontrol' kalır
+      const { getLastRegisteredGroup } = await import('./database.service.js');
+      lastGroup = await getLastRegisteredGroup();
+      console.log('[DEBUG registerUser] getLastRegisteredGroup döndü:', lastGroup);
+    } catch (e) {
+      lastGroup = null;
+      console.log('[DEBUG registerUser] getLastRegisteredGroup hata:', e);
     }
+    console.log('[Grup Atama] Son grup:', lastGroup);
+    if (lastGroup === 'Kontrol') {
+      group = 'Deney';
+    } else if (lastGroup === 'Deney') {
+      group = 'Kontrol';
+    } else {
+      group = 'Kontrol'; // Hiç kayıt yoksa ilk kullanıcı Kontrol
+    }
+    console.log('[Grup Atama] Atanacak grup:', group);
 
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
 
+    // Firestore Timestamp ile createdAt
+    const now = Timestamp.now();
+
     // Debug info to help diagnose group-assignment issues in production
     const assignmentDebug = {
       category,
-      kontrolCount: typeof kontrolCount !== 'undefined' ? kontrolCount : null,
-      deneyCount: typeof deneyCount !== 'undefined' ? deneyCount : null,
       lastGroup: typeof lastGroup !== 'undefined' ? lastGroup : null,
       chosenGroup: group,
-      decidedAt: serverTimestamp(),
+      decidedAt: now,
     }
     try {
       // write debug info into user doc for later inspection
@@ -107,8 +88,13 @@ export const registerUser = async (email, password, fullName, age, education, in
       type: category,
       group,
       isApproved,
-      createdAt: serverTimestamp(),
+      createdAt: now,
     })
+    console.log('[Kullanıcı Kaydı] Eklendi:', {
+      email: email || `user_${Date.now()}@temp.local`,
+      group,
+      createdAt: now
+    });
   } catch (error) {
     throw new Error(`Kayıt başarısız: ${error.message}`)
   }
