@@ -137,20 +137,18 @@ export const getGroupCount = async (category, group) => {
 // Verilen kategori için en son kaydın hangi gruba ait olduğunu döndürür (Kontrol / Deney)
 export const getLastRegisteredGroup = async (category) => {
   try {
-    // Tüm kullanıcıları createdAt'e göre sırala, Kontrol/Deney olan ilkini bul
-    const usersQuery = query(
-      collection(db, 'users'),
+    // group_assignments koleksiyonundan son atanan grubu çek
+    const groupQuery = query(
+      collection(db, 'group_assignments'),
       orderBy('createdAt', 'desc')
     );
-    const snapshot = await getDocs(usersQuery);
+    const snapshot = await getDocs(groupQuery);
     if (snapshot.empty) return null;
-    if (typeof window !== 'undefined') {
-      window.console.log('[DEBUG getLastRegisteredGroup] Tarayıcıda çalışıyor');
-    }
-    console.log('[DEBUG getLastRegisteredGroup] Tüm kullanıcılar:');
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data();
-      console.log(`email: ${data.email}, group: ${data.group}`);
+      // if (data?.group === 'Kontrol' || data?.group === 'Deney') {
+      //   return data.group;
+      // }
       if (data?.group === 'Kontrol' || data?.group === 'Deney') {
         return data.group;
       }

@@ -482,7 +482,7 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
 
 // Main AdminPanel Component
 const AdminPanel = ({ toggleTheme, isDark }) => {
-  console.log('[DEBUG AdminPanel] Render edildi')
+  //('[DEBUG AdminPanel] Render edildi')
   const { userData } = useAuth()
   const navigate = useNavigate()
   const [activeMenu, setActiveMenu] = useState('survey')
@@ -545,7 +545,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         getSurveyConfig('Deney'),
         getSurveyResponses(),
       ])
-      console.log('[DEBUG AdminPanel] getAllUsers sonucu:', allUsers)
+      //console.log('[DEBUG AdminPanel] getAllUsers sonucu:', allUsers)
       setUsers(allUsers || [])
       setSurveyConfigs({
         'Tümü': configTumu,
@@ -611,7 +611,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         })
       }
     } catch (error) {
-      console.error('[DEBUG AdminPanel] loadAllData hata:', error)
+      //console.error('[DEBUG AdminPanel] loadAllData hata:', error)
     } finally {
       setLoading(false)
     }

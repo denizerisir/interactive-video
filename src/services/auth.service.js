@@ -36,16 +36,16 @@ export const registerUser = async (email, password, fullName, age, education, in
     // En basit grup atama: Son kayda bak, tersini ata
     let group = 'Kontrol';
     let lastGroup = null;
-    console.log('[DEBUG registerUser] getLastRegisteredGroup çağrılıyor...');
+    // console.log('[DEBUG registerUser] getLastRegisteredGroup çağrılıyor...');
     try {
       const { getLastRegisteredGroup } = await import('./database.service.js');
       lastGroup = await getLastRegisteredGroup();
-      console.log('[DEBUG registerUser] getLastRegisteredGroup döndü:', lastGroup);
+      // console.log('[DEBUG registerUser] getLastRegisteredGroup döndü:', lastGroup);
     } catch (e) {
       lastGroup = null;
-      console.log('[DEBUG registerUser] getLastRegisteredGroup hata:', e);
+      // console.log('[DEBUG registerUser] getLastRegisteredGroup hata:', e);
     }
-    console.log('[Grup Atama] Son grup:', lastGroup);
+    // console.log('[Grup Atama] Son grup:', lastGroup);
     if (lastGroup === 'Kontrol') {
       group = 'Deney';
     } else if (lastGroup === 'Deney') {
@@ -53,10 +53,22 @@ export const registerUser = async (email, password, fullName, age, education, in
     } else {
       group = 'Kontrol'; // Hiç kayıt yoksa ilk kullanıcı Kontrol
     }
-    console.log('[Grup Atama] Atanacak grup:', group);
+    // console.log('[Grup Atama] Atanacak grup:', group);
 
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
+
+    // group_assignments koleksiyonuna da kayıt ekle
+    try {
+      const { setDoc, collection, serverTimestamp, doc } = await import('firebase/firestore');
+      const { db } = await import('../config/firebase.js');
+      await setDoc(doc(collection(db, 'group_assignments')), {
+        group,
+        createdAt: serverTimestamp(),
+      });
+    } catch (e) {
+      console.error('[registerUser] group_assignments ekleme hatası:', e);
+    }
 
     // Firestore Timestamp ile createdAt
     const now = Timestamp.now();
