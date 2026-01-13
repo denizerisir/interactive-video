@@ -27,10 +27,15 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
   const [dynamicAnswers, setDynamicAnswers] = useState({})
 
   // Survey config yükle
+  const [surveyLoading, setSurveyLoading] = useState(true)
+
+  // Survey config yükle (kullanıcının grubuna göre)
   useEffect(() => {
     const load = async () => {
+      setSurveyLoading(true)
       try {
-        const config = await getSurveyConfig('Tümü')
+        const groupKey = userData?.group || 'Tümü'
+        const config = await getSurveyConfig(groupKey)
         if (config?.published && Array.isArray(config.questions) && config.questions.length) {
           setCustomSurvey(config)
           setIsDynamicSurvey(true)
@@ -47,10 +52,14 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
       } catch (error) {
         // Survey config load error
         onSurveyStageCountChange?.(3)
+      } finally {
+        setSurveyLoading(false)
       }
     }
+
+    // Başlangıçta ve kullanıcı grubuna göre tekrar yükle
     load()
-  }, [onSurveyStageCountChange])
+  }, [onSurveyStageCountChange, userData?.group])
 
   // Önceki survey data'yı yükle
   useEffect(() => {
@@ -340,6 +349,18 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
               <span>{isSubmitting ? 'Gönderiliyor...' : 'Gönder'}</span>
             </button>
           </div>
+        </div>
+      </div>
+    )
+  }
+
+  // Eğer anket ayarları henüz yükleniyorsa gösterilecek ekran
+  if (surveyLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="bg-surface-container p-8 rounded-md3-xl text-center">
+          <h2 className="text-2xl font-medium text-white mb-4">Anket yükleniyor...</h2>
+          <p className="text-gray-400">Lütfen bekleyiniz — anket verileri yükleniyor.</p>
         </div>
       </div>
     )

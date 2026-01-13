@@ -137,25 +137,17 @@ export const getGroupCount = async (category, group) => {
 // Verilen kategori için en son kaydın hangi gruba ait olduğunu döndürür (Kontrol / Deney)
 export const getLastRegisteredGroup = async (category) => {
   try {
-    // Avoid relying on Firestore ordering/indexes which may not exist in all projects.
-    // Instead fetch users of the category and pick the one with the latest `createdAt`.
-    const usersQuery = query(collection(db, 'users'), where('type', '==', category))
+    // Firestore'da doğrudan createdAt'e göre sıralama ve limit(1)
+    const usersQuery = query(
+      collection(db, 'users'),
+      where('type', '==', category),
+      orderBy('createdAt', 'desc'),
+      limit(1)
+    )
     const snapshot = await getDocs(usersQuery)
     if (snapshot.empty) return null
-
-    let latestDoc = null
-    let latestTs = 0
-
-    snapshot.docs.forEach((docSnap) => {
-      const data = docSnap.data()
-      const ts = data?.createdAt?.toMillis ? data.createdAt.toMillis() : (data?.createdAt || 0)
-      if (!latestDoc || ts > latestTs) {
-        latestDoc = data
-        latestTs = ts
-      }
-    })
-
-    return (latestDoc && latestDoc.group) ? latestDoc.group : null
+    const data = snapshot.docs[0].data()
+    return data?.group || null
   } catch (error) {
     throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`)
   }

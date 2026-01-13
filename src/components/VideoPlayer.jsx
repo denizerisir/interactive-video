@@ -456,6 +456,15 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
     navigate(-1)
   }
 
+  // Eğer userData veya surveyConfig yüklenmediyse, loading göster
+  if (!userData || !surveyConfig) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface">
+        <div className="text-white text-xl">Yükleniyor...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4 w-full max-w-5xl">
       {/* Top App Bar */}

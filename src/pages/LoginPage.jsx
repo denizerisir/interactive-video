@@ -138,7 +138,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         // Şifre boşsa test1234 kullan
         const finalPassword = password || 'test1234'
         await registerUser(finalEmail, finalPassword, fullName, parseInt(age), education, income)
-        alert('Kayıt başarılı! Yönetici onayı bekleniyor.')
+        alert('Kayıt başarılı!')
         setIsLogin(true)
         setEmail('')
         setPassword('')
@@ -250,6 +250,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
                   <option value="İlkokul">İlkokul</option>
                   <option value="Ortaokul">Ortaokul</option>
                   <option value="Lise">Lise</option>
+                  <option value="Ön Lisans">Ön Lisans</option>
                   <option value="Lisans">Lisans</option>
                   <option value="Yüksek Lisans">Yüksek Lisans</option>
                   <option value="Doktora">Doktora</option>

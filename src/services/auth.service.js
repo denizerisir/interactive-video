@@ -33,68 +33,46 @@ export const registerUser = async (email, password, fullName, age, education, in
       }
     }
 
-    // Grup atama mantığı: Random ama 50 kişi sınırını dikkate al
+    // Grup atama mantığı: önce mevcut sayıları ve son kaydı kontrol et,
+    // eğer son kayıt varsa ona ters grup ver (Kontrol -> Deney, Deney -> Kontrol)
+    // kapasite sınırlarını (50) göz önünde bulundur.
     let group = 'Kontrol'
+    let kontrolCount = 0
+    let deneyCount = 0
+    let lastGroup = null
+
     try {
-      const kontrolCount = await getGroupCount(category, 'Kontrol')
-      const deneyCount = await getGroupCount(category, 'Deney')
+      kontrolCount = await getGroupCount(category, 'Kontrol')
+      deneyCount = await getGroupCount(category, 'Deney')
 
       // Her iki grup da dolmuşsa kayıt reddet
       if (kontrolCount >= 50 && deneyCount >= 50) {
         throw new Error(`${category} kategorisinin her iki grubu da dolmuştur (Kontrol: 50/50, Deney: 50/50). Lütfen daha sonra tekrar deneyin.`)
       }
 
-      // Yeni kural: Eğer en son kayıt "Deney" ise bir sonraki mutlaka "Kontrol" olmalı (kapasite izin veriyorsa)
       try {
-        const lastGroup = await getLastRegisteredGroup(category)
-
-        if (lastGroup === 'Deney') {
-          // Eğer son Deney ise, Kontrol'e atamaya çalış (kapasite izin veriyorsa)
-          if (kontrolCount < 50) {
-            group = 'Kontrol'
-          } else if (deneyCount < 50) {
-            group = 'Deney'
-          }
-        } else if (lastGroup === 'Kontrol') {
-          // Eğer son Kontrol ise, Deney'e atamaya çalış (kapasite izin veriyorsa)
-          if (deneyCount < 50) {
-            group = 'Deney'
-          } else if (kontrolCount < 50) {
-            group = 'Kontrol'
-          }
-        } else {
-          // lastGroup bilinmiyorsa normal kapasite kurallarına göre devam et
-          if (kontrolCount >= 50 && deneyCount < 50) {
-            group = 'Deney'
-          } else if (deneyCount >= 50 && kontrolCount < 50) {
-            group = 'Kontrol'
-          } else if (kontrolCount < 50 && deneyCount < 50) {
-            group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
-          } else if (kontrolCount < 50) {
-            group = 'Kontrol'
-          } else {
-            group = 'Deney'
-          }
-        }
+        lastGroup = await getLastRegisteredGroup(category)
       } catch (e) {
-        // Eğer son kayıt bilgisi alınamazsa mevcut mantıkla devam et
-        if (kontrolCount >= 50 && deneyCount < 50) {
-          group = 'Deney'
-        } else if (deneyCount >= 50 && kontrolCount < 50) {
-          group = 'Kontrol'
-        } else if (kontrolCount < 50 && deneyCount < 50) {
-          group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
-        } else if (kontrolCount < 50) {
-          group = 'Kontrol'
-        } else {
-          group = 'Deney'
-        }
+        lastGroup = null
+      }
+
+      if (lastGroup === 'Kontrol') {
+        if (deneyCount < 50) group = 'Deney'
+        else if (kontrolCount < 50) group = 'Kontrol'
+      } else if (lastGroup === 'Deney') {
+        if (kontrolCount < 50) group = 'Kontrol'
+        else if (deneyCount < 50) group = 'Deney'
+      } else {
+        // Eğer son grup bilinmiyorsa dengeye göre veya rastgele atama
+        if (kontrolCount >= 50 && deneyCount < 50) group = 'Deney'
+        else if (deneyCount >= 50 && kontrolCount < 50) group = 'Kontrol'
+        else if (kontrolCount < 50 && deneyCount < 50) group = Math.random() > 0.5 ? 'Kontrol' : 'Deney'
+        else if (kontrolCount < 50) group = 'Kontrol'
+        else group = 'Deney'
       }
     } catch (error) {
-      if (error.message.includes('dolmuştur')) {
-        throw error
-      }
-      // Grup kontrolü yapılamadı, varsayılan Kontrol'le devam et
+      if (error.message.includes('dolmuştur')) throw error
+      // Eğer hata olursa, varsayılan 'Kontrol' kalır
     }
 
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
