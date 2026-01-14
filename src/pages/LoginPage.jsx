@@ -132,6 +132,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
       if (isLogin) {
         await loginUser(email, password)
         navigate('/')
+        window.location.reload()
       } else {
         // E-posta boşsa otomatik oluştur
         const finalEmail = email.trim() ? email : generateEmailFromName(fullName, education, income)
@@ -156,7 +157,19 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   }
 
   return (
+
+
+
     <div className="min-h-screen bg-[#f3edf7] flex flex-col items-center justify-center p-4">
+      {/* Açıklama kutusu başlık ve alt başlık altında, kart üstünde */}
+      {welcomeMessage?.description && (
+        <div className="text-center mb-6 p-4 bg-white-50 rounded-lg w-full max-w-4xl mx-auto">
+          <div
+            className="text-sm text-gray-600 prose prose-lg max-w-none"
+            dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
+          />
+        </div>
+      )}
       <div className="bg-white rounded-md3-xl shadow-lg w-full max-w-md p-10">
         <header className="text-center mb-8">
           <h1 className="text-3xl font-medium text-gray-900 mb-2">{welcomeMessage?.title || 'İnteraktif Video'}</h1>
@@ -288,14 +301,6 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         </form>
       </div>
 
-      {welcomeMessage?.description && (
-        <div className="text-center mt-6 p-4 bg-white-50 rounded-lg w-full max-w-4xl mx-auto">
-          <div
-            className="text-sm text-gray-600 prose prose-lg max-w-none"
-            dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
-          />
-        </div>
-      )}
     </div>
   )
 }

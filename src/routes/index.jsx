@@ -1,8 +1,10 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from '../components/ProtectedRoute'
+
 import Dashboard from '../pages/Dashboard'
 import LoginPage from '../pages/LoginPage'
+import ThankYou from '../pages/ThankYou'
 
 // Lazy load AdminPanel for code splitting
 const AdminPanel = lazy(() => import('../pages/AdminPanel'))
@@ -39,6 +41,7 @@ const AppRoutes = ({ toggleTheme, isDark }) => {
           </ProtectedRoute>
         }
       />
+      <Route path="/tesekkur" element={<ThankYou />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
