@@ -34,32 +34,37 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     const load = async () => {
       setSurveyLoading(true)
       try {
-        const groupKey = userData?.group || 'Tümü'
-        const config = await getSurveyConfig(groupKey)
+        // Her zaman Ortak Sorular'ı (Tümü) yükle
+        const config = await getSurveyConfig('Tümü')
         if (config?.published && Array.isArray(config.questions) && config.questions.length) {
           setCustomSurvey(config)
-          setIsDynamicSurvey(true)
-          onSurveyStageCountChange?.(1)
-          const initial = {}
-          config.questions.forEach((q, idx) => {
-            const id = q.id || `q_${idx + 1}`
-            initial[id] = ''
-          })
-          setDynamicAnswers(initial)
+          // Eğer video aşamaları bittiyse, dinamik ortak sorulara geç
+          if (surveyPage > 3 || (videoStages > 0 && currentStage >= videoStages)) {
+            setIsDynamicSurvey(true)
+            onSurveyStageCountChange?.(1)
+            const initial = {}
+            config.questions.forEach((q, idx) => {
+              const id = q.id || `q_${idx + 1}`
+              initial[id] = ''
+            })
+            setDynamicAnswers(initial)
+          } else {
+            setIsDynamicSurvey(false)
+            onSurveyStageCountChange?.(3)
+          }
         } else {
+          setIsDynamicSurvey(false)
           onSurveyStageCountChange?.(3)
         }
       } catch (error) {
-        // Survey config load error
+        setIsDynamicSurvey(false)
         onSurveyStageCountChange?.(3)
       } finally {
         setSurveyLoading(false)
       }
     }
-
-    // Başlangıçta ve kullanıcı grubuna göre tekrar yükle
     load()
-  }, [onSurveyStageCountChange, userData?.group])
+  }, [onSurveyStageCountChange, userData?.group, surveyPage, videoStages, currentStage])
 
   // Önceki survey data'yı yükle
   useEffect(() => {
@@ -158,6 +163,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
         setIsSubmitting(false)
         return
       }
+      // Ortak Sorular cevaplarını kaydet
       const payload = {
         answers: dynamicAnswers,
         surveyVersion: customSurvey?.publishedAt || 'dynamic',

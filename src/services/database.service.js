@@ -9,7 +9,7 @@ import {
   updateDoc
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
-import mediaJSON from '../scripts/seedVideos.js'
+
 
 export const deleteUser = async (userId) => {
   try {
@@ -313,92 +313,7 @@ export const publishSurveyConfig = async (config, group = 'Tümü') => {
   }, { merge: true })
 }
 
-// Kontrol ve Deney grupları için örnek videoları seed et
-export const seedVideosByGroup = async () => {
-  try {
-    // Helper: İlk cümleyi al
-    const getFirstSentence = (text) => {
-      const match = text.match(/^[^.!?]*[.!?]/);
-      return match ? match[0] : text.split('\n')[0];
-    };
 
-    // TÜM videoları her iki gruba ekle
-    const allVideos = mediaJSON.categories[0].videos;
-
-    const kontrolVideos = allVideos.map((video, idx) => ({
-      id: `kontrol_${idx + 1}`,
-      label: video.title,
-      url: video.sources[0],
-      generalQuestion: getFirstSentence(video.description),
-      question1: `Bu video hakkında: "${video.subtitle}"`,
-      question2: 'Devam etmek istediğinize emin misiniz?',
-      nextVideo1: idx < allVideos.length - 1 ? 'next' : 'end',
-      nextVideo2: 'end',
-      group: 'Kontrol'
-    }));
-
-    const deneyVideos = allVideos.map((video, idx) => ({
-      id: `deney_${idx + 1}`,
-      label: video.title,
-      url: video.sources[0],
-      generalQuestion: getFirstSentence(video.description),
-      question1: `Bu video hakkında: "${video.subtitle}"`,
-      question2: 'Devam etmek istediğinize emin misiniz?',
-      nextVideo1: idx < allVideos.length - 1 ? 'next' : 'end',
-      nextVideo2: 'end',
-      group: 'Deney'
-    }));
-
-    // Kontrol grubu config'ini kaydet
-    await setDoc(doc(db, 'config', 'survey-kontrol'), {
-      group: 'Kontrol',
-      videos: kontrolVideos,
-      questions: [],
-      published: false,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-
-    // Deney grubu config'ini kaydet
-    await setDoc(doc(db, 'config', 'survey-deney'), {
-      group: 'Deney',
-      videos: deneyVideos,
-      questions: [],
-      published: false,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-
-    return { kontrolVideos, deneyVideos };
-  } catch (error) {
-    throw new Error(`Video seed işlemi başarısız: ${error.message}`);
-  }
-}
-
-// Kontrol ve Deney grupları videolarını sil
-export const deleteVideosByGroup = async () => {
-  try {
-    // Kontrol grubu videolarını sil
-    await setDoc(doc(db, 'config', 'survey-kontrol'), {
-      group: 'Kontrol',
-      videos: [],
-      questions: [],
-      published: false,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-
-    // Deney grubu videolarını sil
-    await setDoc(doc(db, 'config', 'survey-deney'), {
-      group: 'Deney',
-      videos: [],
-      questions: [],
-      published: false,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-
-    return true;
-  } catch (error) {
-    throw new Error(`Video silme işlemi başarısız: ${error.message}`);
-  }
-}
 
 // Hoş Geldiniz Mesajı Yönetimi
 export const getWelcomeMessage = async () => {

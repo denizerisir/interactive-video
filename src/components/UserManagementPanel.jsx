@@ -1,53 +1,74 @@
-import { useState } from 'react'
-import { approveUser, unapproveUser, updateUser, deleteUser } from '../services/database.service.js'
+import { useCallback, useEffect, useState } from 'react';
+import { moveAdminToEnd } from '../services/auth.service.js';
+import { approveUser, deleteUser, getAllUsers, unapproveUser, updateUser } from '../services/database.service.js';
 
-const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers, handleDeleteTestUsers }) => {
-  const [selectedCategory, setSelectedCategory] = useState('all')
-  const [selectedGroup, setSelectedGroup] = useState('all')
-  const [selectedStatus, setSelectedStatus] = useState('all')
-  const [editingUserId, setEditingUserId] = useState(null)
-  const [editFormData, setEditFormData] = useState({})
+const UserManagementPanel = () => {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedGroup, setSelectedGroup] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editFormData, setEditFormData] = useState({});
 
-  const filteredUsers = users.filter(user => {
-    const categoryMatch = selectedCategory === 'all' || user.type === selectedCategory
-    const groupMatch = selectedGroup === 'all' || user.group === selectedGroup
-    const statusMatch = selectedStatus === 'all' || (selectedStatus === 'approved' ? user.isApproved : !user.isApproved)
-    return categoryMatch && groupMatch && statusMatch
-  })
-    .sort((a, b) => {
-      if (a.group === 'Admin' && b.group !== 'Admin') return 1
-      if (a.group !== 'Admin' && b.group === 'Admin') return -1
-      return 0
+  const loadUsers = useCallback(async () => {
+    setLoading(true);
+    try {
+      const allUsers = await getAllUsers();
+      setUsers(allUsers || []);
+    } catch (error) {
+      console.error("Failed to load users:", error);
+      alert('Kullanıcı verileri yüklenirken bir hata oluştu.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
+
+  const filteredUsers = moveAdminToEnd(
+    users.filter(user => {
+      const categoryMatch = selectedCategory === 'all' || user.type === selectedCategory;
+      const groupMatch = selectedGroup === 'all' || user.group === selectedGroup;
+      const statusMatch = selectedStatus === 'all' || (selectedStatus === 'approved' ? user.isApproved : !user.isApproved);
+      return categoryMatch && groupMatch && statusMatch;
+    }).sort((a, b) => {
+      if (a.isApproved && !b.isApproved) return -1;
+      if (!a.isApproved && b.isApproved) return 1;
+      return 0;
     })
+  );
 
   const handleToggleApprove = async (userId, isApproved) => {
-    if (!window.confirm(isApproved ? 'Onayı kaldırmak istiyor musunuz?' : 'Kullanıcıyı onaylıyor musunuz?')) return
+    if (!window.confirm(isApproved ? 'Onayı kaldırmak istiyor musunuz?' : 'Kullanıcıyı onaylıyor musunuz?')) return;
 
     try {
       if (isApproved) {
-        await unapproveUser(userId)
+        await unapproveUser(userId);
       } else {
-        await approveUser(userId)
+        await approveUser(userId);
       }
-      await loadAllData()
+      await loadUsers();
     } catch (error) {
-      alert('Hata: ' + error.message)
+      alert('Hata: ' + error.message);
     }
-  }
+  };
 
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return
+    if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return;
     try {
-      await deleteUser(userId)
-      await loadAllData()
-      alert('Kullanıcı silindi')
+      await deleteUser(userId);
+      await loadUsers();
+      alert('Kullanıcı silindi');
     } catch (error) {
-      alert('Hata: ' + error.message)
+      alert('Hata: ' + error.message);
     }
-  }
+  };
 
   const handleSaveUser = async () => {
-    if (!editingUserId) return
+    if (!editingUserId) return;
 
     try {
       await updateUser(editingUserId, {
@@ -56,44 +77,25 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
         education: editFormData.education,
         income: editFormData.income,
         type: editFormData.type,
-        group: editFormData.group
-      })
-      setEditingUserId(null)
-      await loadAllData()
-      alert('Kullanıcı güncellendi')
+        group: editFormData.group,
+      });
+      setEditingUserId(null);
+      await loadUsers();
+      alert('Kullanıcı güncellendi');
     } catch (error) {
-      alert('Hata: ' + error.message)
+      alert('Hata: ' + error.message);
     }
+  };
+
+  if (loading) {
+    return <div className="p-6 text-center">Kullanıcılar yükleniyor...</div>;
   }
 
   return (
     <div className="p-6 space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-2xl font-bold">Kullanıcıları Yönet</h2>
-        {handleSeedTestUsers && (
-          <button
-            onClick={handleSeedTestUsers}
-            className="px-3 py-2 bg-secondary text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
-          >
-            <span className="material-symbols-rounded text-base">group_add</span>
-            Test User Verisi Ekle
-            <button
-              onClick={() => handleToggleApprove(user.uid, user.isApproved)}
-              className={`px-3 py-1 rounded text-xs font-medium ${user.isApproved ? 'bg-outline/40 text-primary' : 'bg-primary/80 text-white'}`}
-            >
-              {user.isApproved ? 'İptal' : 'Onayla'}
-            </button>
-            <button
-              onClick={() => handleDeleteUser(user.uid)}
-              className="px-3 py-1 rounded text-xs font-medium bg-red-600 text-white ml-1"
-            >
-              Sil
-            </button>
-          >
-            <span className="material-symbols-rounded text-base">delete</span>
-            Test User Verilerini Sil
-          </button>
-        )}
+
       </div>
 
       {/* Filters */}
@@ -283,4 +285,4 @@ const UserManagementPanel = ({ users, setUsers, loadAllData, handleSeedTestUsers
   )
 }
 
-export default UserManagementPanel
+export default UserManagementPanel;

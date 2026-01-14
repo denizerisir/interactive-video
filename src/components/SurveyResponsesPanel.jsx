@@ -1,50 +1,122 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react';
+import { getAllUsers, getSurveyConfig, getSurveyResponses } from '../services/database.service.js';
 
-const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, onRefresh, onDeleteResponse }) => {
-  const [expanded, setExpanded] = useState(null)
-  const groupedConfigs = surveyConfigs || (surveyConfig ? { 'Tümü': surveyConfig } : {})
-  const commonQuestions = Array.isArray(groupedConfigs['Tümü']?.questions)
-    ? groupedConfigs['Tümü'].questions
-    : Array.isArray(surveyConfig?.questions)
-      ? surveyConfig.questions
-      : []
+const SurveyResponsesPanel = () => {
+  const [responses, setResponses] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [surveyConfigs, setSurveyConfigs] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(null);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [resp, allUsers, configTumu, configKontrol, configDeney] = await Promise.all([
+        getSurveyResponses(),
+        getAllUsers(),
+        getSurveyConfig('Tümü'),
+        getSurveyConfig('Kontrol'),
+        getSurveyConfig('Deney'),
+      ]);
+
+      const configs = {
+        'Tümü': configTumu,
+        'Kontrol': configKontrol,
+        'Deney': configDeney,
+      };
+      setSurveyConfigs(configs);
+      setUsers(allUsers || []);
+
+      const enrichedResponses = (resp || []).map(response => {
+        const userData = allUsers?.find(u => u.uid === (response.userRef || response.uid));
+        const videoChoices = {};
+        if (userData) {
+          for (let i = 1; i <= 15; i++) {
+            const choiceKey = `choice_${i}`;
+            if (userData[choiceKey]) {
+              videoChoices[choiceKey] = userData[choiceKey];
+            }
+          }
+        }
+        return {
+          ...response,
+          videoChoices: videoChoices,
+          videoProgress: userData?.videoProgress || null,
+        };
+      });
+      setResponses(enrichedResponses);
+
+    } catch (error) {
+      console.error("Failed to load survey responses data:", error);
+      alert('Anket yanıt verileri yüklenirken bir hata oluştu.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+
+  const commonQuestions = Array.isArray(surveyConfigs['Tümü']?.questions)
+    ? surveyConfigs['Tümü'].questions
+    : [];
 
   const getQuestionLabel = (key) => {
-    const match = commonQuestions.find(q => q.id === key)
-    return match?.label || key
-  }
+    const match = commonQuestions.find(q => q.id === key);
+    return match?.label || key;
+  };
 
-  const questionOrderMap = new Map()
+  const questionOrderMap = new Map();
   commonQuestions.forEach((q, index) => {
     if (q?.id) {
-      questionOrderMap.set(q.id, index)
+      questionOrderMap.set(q.id, index);
     }
-  })
+  });
 
   const sortAnswersByQuestionOrder = (entries) => {
     return entries.sort(([keyA], [keyB]) => {
-      const orderA = questionOrderMap.has(keyA) ? questionOrderMap.get(keyA) : Number.POSITIVE_INFINITY
-      const orderB = questionOrderMap.has(keyB) ? questionOrderMap.get(keyB) : Number.POSITIVE_INFINITY
-      if (orderA !== orderB) return orderA - orderB
-      return keyA.localeCompare(keyB)
-    })
-  }
+      const orderA = questionOrderMap.has(keyA) ? questionOrderMap.get(keyA) : Number.POSITIVE_INFINITY;
+      const orderB = questionOrderMap.has(keyB) ? questionOrderMap.get(keyB) : Number.POSITIVE_INFINITY;
+      if (orderA !== orderB) return orderA - orderB;
+      return keyA.localeCompare(keyB);
+    });
+  };
 
   const getVideosForGroup = (groupName) => {
-    const config = groupedConfigs?.[groupName] || groupedConfigs?.['Tümü'] || surveyConfig
-    return Array.isArray(config?.videos) ? config.videos : []
-  }
+    const config = surveyConfigs?.[groupName] || surveyConfigs?.['Tümü'];
+    return Array.isArray(config?.videos) ? config.videos : [];
+  };
 
   const getVideoLabel = (stageNum, videosForGroup) => {
-    const video = videosForGroup[stageNum - 1]
-    return video?.label || `Video ${stageNum}`
-  }
+    const video = videosForGroup[stageNum - 1];
+    return video?.label || `Video ${stageNum}`;
+  };
 
-  const handleDeleteResponse = (idx, userEmail) => {
+  const handleDeleteResponse = async (idx, userEmail) => {
     if (window.confirm(`${userEmail} kullanıcısının anket yanıtını silmek istediğinize emin misiniz?`)) {
-      onDeleteResponse?.(idx)
+      try {
+        const responseToDelete = responses[idx];
+        if (!responseToDelete) return;
+
+        const responseDocId = responseToDelete.uid || responseToDelete.id || responseToDelete.responseId || responseToDelete.userRef;
+        if (!responseDocId) {
+          console.error('Silme başarısız: response id bulunamadı', responseToDelete);
+          return;
+        }
+
+        const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+        const db = getFirestore();
+        await deleteDoc(doc(db, 'surveys', 'current', 'responses', responseDocId));
+
+        await loadData();
+      } catch (error) {
+        console.error('Yanıt silme hatası', error);
+        alert('Yanıt silinirken hata oluştu. Konsolu kontrol edin.');
+      }
     }
-  }
+  };
 
   const buildCsv = () => {
     const maxChoiceIndex = responses.reduce((max, resp) => {
@@ -121,19 +193,21 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, o
     URL.revokeObjectURL(url)
   }
 
+  if (loading) {
+    return <div className="p-6 text-center">Yanıtlar yükleniyor...</div>;
+  }
+
   return (
     <div className="p-6 space-y-4">
       <div className="flex flex-wrap items-center gap-3 mb-2">
         <h2 className="text-2xl font-bold">Anket Yanıtları</h2>
-        {onRefresh && (
-          <button
-            onClick={onRefresh}
-            className="px-3 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
-          >
-            <span className="material-symbols-rounded text-base">refresh</span>
-            Verileri Yenile
-          </button>
-        )}
+        <button
+          onClick={loadData}
+          className="px-3 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition flex items-center gap-2 text-sm"
+        >
+          <span className="material-symbols-rounded text-base">refresh</span>
+          Verileri Yenile
+        </button>
         <button
           onClick={downloadCsv}
           className="px-3 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 transition flex items-center gap-2 text-sm"
@@ -191,7 +265,7 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, o
 
                 {isOpen && (
                   <div className="px-4 pb-4 space-y-2">
-                    <p><strong>Nihai Sonuç:</strong> {resp.finalResult || resp.choice || '-'}</p>
+                    {/* <p><strong>Nihai Sonuç:</strong> {resp.finalResult || resp.choice || '-'}</p> */}
                     <p>
                       <strong>Yanıt Tarihi:</strong>{' '}
                       {resp.submittedAt ? new Date(resp.submittedAt.seconds ? resp.submittedAt.seconds * 1000 : resp.submittedAt).toLocaleString('tr-TR') : '-'}
@@ -250,12 +324,18 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, o
                               </tr>
                             </thead>
                             <tbody>
-                              {sortAnswersByQuestionOrder(Object.entries(answers)).map(([key, value]) => (
-                                <tr key={key}>
-                                  <td className="border border-outline/40 px-2 py-1">{getQuestionLabel(key)}</td>
-                                  <td className="border border-outline/40 px-2 py-1">{String(value)}</td>
-                                </tr>
-                              ))}
+                              {sortAnswersByQuestionOrder(Object.entries(answers)).map(([key, value]) => {
+                                // Find the question object for this key
+                                const questionObj = commonQuestions.find(q => q.id === key);
+                                // Prefer .title, fallback to .label, then key
+                                const questionTitle = questionObj?.title || questionObj?.label || key;
+                                return (
+                                  <tr key={key}>
+                                    <td className="border border-outline/40 px-2 py-1">{questionTitle}</td>
+                                    <td className="border border-outline/40 px-2 py-1">{String(value)}</td>
+                                  </tr>
+                                );
+                              })}
                             </tbody>
                           </table>
                         </div>
@@ -279,7 +359,7 @@ const SurveyResponsesPanel = ({ responses, users, surveyConfig, surveyConfigs, o
         )}
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default SurveyResponsesPanel
+export default SurveyResponsesPanel;

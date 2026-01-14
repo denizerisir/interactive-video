@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { getWelcomeMessage, saveWelcomeMessage } from '../services/database.service.js'
 
-const WelcomeMessagePanel = ({ onRefresh }) => {
+const WelcomeMessagePanel = () => {
   const [welcomeMessage, setWelcomeMessage] = useState({
     title: 'İnteraktif Video',
     subtitle: 'Hoş Geldiniz',
@@ -10,11 +10,7 @@ const WelcomeMessagePanel = ({ onRefresh }) => {
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
-  useEffect(() => {
-    loadWelcomeMessage()
-  }, [])
-
-  const loadWelcomeMessage = async () => {
+  const loadWelcomeMessage = useCallback(async () => {
     setLoading(true)
     try {
       const message = await getWelcomeMessage()
@@ -22,18 +18,21 @@ const WelcomeMessagePanel = ({ onRefresh }) => {
         setWelcomeMessage(message)
       }
     } catch (error) {
-      // Error loading welcome message
+      console.error("Error loading welcome message:", error)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    loadWelcomeMessage()
+  }, [loadWelcomeMessage])
 
   const handleSave = async () => {
     setIsSaving(true)
     try {
       await saveWelcomeMessage(welcomeMessage)
       alert('✅ Giriş Açıklaması kaydedildi!')
-      if (onRefresh) onRefresh()
     } catch (error) {
       alert('Hata: ' + error.message)
     } finally {

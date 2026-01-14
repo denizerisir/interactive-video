@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import AdminSidebar from '../components/AdminSidebar'
+import SurveyBuilder from '../components/SurveyBuilder'
 import SurveyResponsesPanel from '../components/SurveyResponsesPanel'
 import UserManagementPanel from '../components/UserManagementPanel'
 import WelcomeMessagePanel from '../components/WelcomeMessagePanel'
@@ -7,482 +9,13 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSessionTimeout } from '../hooks/useSessionTimeout.js'
 import { logoutUser } from '../services/auth.service.js'
 import {
-  deleteVideosByGroup,
-  getAllUsers,
   getSurveyConfig,
-  getSurveyResponses,
   publishSurveyConfig,
   saveSurveyConfig
 } from '../services/database.service.js'
 
-// Sidebar Component
-const AdminSidebar = ({ activeMenu, setActiveMenu, navigate }) => {
-  return (
-    <aside className="w-60 bg-surface-container border-r border-outline overflow-y-auto">
-      <div className="p-4 space-y-2">
-        <button
-          onClick={() => setActiveMenu('survey')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'survey'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">description</span>
-          <span className="font-medium">Anket Hazırla</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('responses')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'responses'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">poll</span>
-          <span className="font-medium">Anket Yanıtları</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('users')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'users'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">people</span>
-          <span className="font-medium">Kullanıcıları Yönet</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('welcome')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'welcome'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">waving_hand</span>
-          <span className="font-medium">Hoş Geldiniz</span>
-        </button>
-
-        <div className="border-t border-outline my-4 pt-4">
-          <button
-            onClick={() => navigate('/')}
-            className="w-full text-left px-4 py-3 rounded-lg hover:bg-surface-container-high transition flex items-center gap-2"
-          >
-            <span className="material-symbols-rounded">arrow_back</span>
-            <span className="font-medium text-sm">Videoya Dön</span>
-          </button>
-        </div>
-      </div>
-    </aside>
-  )
-}
-
-// Survey Builder Component
-const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
-  return (
-    <div className="p-6 space-y-4 overflow-y-auto">
-      <h2 className="text-2xl font-bold mb-6">Anket Hazırla</h2>
-
-      {/* Builder Content */}
-      <div className="border border-outline rounded-lg p-4 bg-surface-container-high/40 space-y-4">
-        {/* Save & Publish */}
-        <div className="flex gap-2">
-          <button
-            onClick={handleSaveDraft}
-            className="px-3 py-2 text-sm bg-outline text-on-surface rounded hover:bg-outline/70 transition"
-          >
-            Taslak Kaydet
-          </button>
-          <button
-            onClick={handlePublish}
-            className="px-3 py-2 text-sm bg-primary text-white rounded hover:bg-opacity-90 transition"
-          >
-            Yayınla
-          </button>
-        </div>
-
-        {/* Tabs */}
-        <div>
-          <div className="flex items-center gap-3 mb-3">
-            <span className="material-symbols-rounded text-primary">admin_panel_settings</span>
-            <h3 className="text-sm font-semibold text-primary dark:text-primary-light">Admin Grubu Anketi</h3>
-          </div>
-          <div className="flex gap-2 border-b border-outline">
-            {['Tümü', 'Kontrol', 'Deney'].map(group => (
-              <button
-                key={group}
-                onClick={() => setVideoGroupTab(group)}
-                className={`px-4 py-2 font-medium border-b-2 transition ${videoGroupTab === group
-                  ? 'text-primary border-primary dark:text-primary-light dark:border-primary-light'
-                  : 'text-on-surface-variant border-transparent hover:text-on-surface'
-                  }`}
-              >
-                {group} Grubu
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Layout per tab */}
-        {videoGroupTab === 'Tümü' ? (
-          <div className="space-y-4">
-            <h3 className="font-medium">Ortak Sorular (Tümü)</h3>
-
-            <div className="space-y-3 bg-surface-container p-4 rounded border border-outline">
-              <div className="grid md:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">Soru ID (opsiyonel)</label>
-                  <input
-                    value={questionForm.id}
-                    onChange={(e) => setQuestionForm({ ...questionForm, id: e.target.value })}
-                    placeholder="Örn: q_123"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">Soru Başlığı</label>
-                  <input
-                    value={questionForm.label}
-                    onChange={(e) => setQuestionForm({ ...questionForm, label: e.target.value })}
-                    placeholder="Soru başlığı"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-              </div>
-
-              <div className="grid md:grid-cols-3 gap-3 items-end">
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">Tip</label>
-                  <select
-                    value={questionForm.type}
-                    onChange={(e) => setQuestionForm({ ...questionForm, type: e.target.value })}
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  >
-                    <option value="text">Text</option>
-                    <option value="number">Number</option>
-                    <option value="multitext">MultiText</option>
-                    <option value="select">Select</option>
-                    <option value="dropdown">Dropdown</option>
-                  </select>
-                </div>
-                <div className="space-y-1 md:col-span-2">
-                  <label className="text-xs text-on-surface-variant">Seçenekler (select/dropdown için, virgülle)</label>
-                  <input
-                    value={questionForm.options}
-                    onChange={(e) => setQuestionForm({ ...questionForm, options: e.target.value })}
-                    placeholder="Örn: A,B,C"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={!!questionForm.required}
-                  onChange={(e) => setQuestionForm({ ...questionForm, required: e.target.checked })}
-                  className="h-4 w-4"
-                />
-                <span className="text-sm">Zorunlu</span>
-                <span className="ml-auto text-xs text-on-surface-variant">{editingQuestionIndex !== null ? 'Düzenleme' : 'Yeni soru'}</span>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-3">
-                <button
-                  onClick={addQuestion}
-                  className="w-full px-3 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition"
-                >
-                  {editingQuestionIndex !== null ? 'Soruyu Güncelle' : 'Soru Ekle'}
-                </button>
-                {editingQuestionIndex !== null && (
-                  <button
-                    onClick={() => {
-                      setEditingQuestionIndex(null)
-                      setQuestionForm({ id: '', label: '', type: 'text', options: '', required: true })
-                    }}
-                    className="w-full px-3 py-2 border border-outline rounded hover:bg-surface-container-high transition"
-                  >
-                    İptal
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {surveyDraft.questions.map((q, idx) => (
-                <div key={idx} className="text-sm bg-surface-container p-3 rounded border border-outline/40">
-                  <div className="flex justify-between items-center gap-2">
-                    <div className="flex-1">
-                      <span className="font-medium block">{`${idx + 1}. ${q.label || 'Soru'}`}</span>
-                      <span className="text-xs text-on-surface-variant">ID: {q.id}</span>
-                      <div className="flex flex-wrap gap-2 mt-1 text-xs">
-                        <span className="px-2 py-0.5 rounded bg-outline/40">{q.type}</span>
-                        <span className={`px-2 py-0.5 rounded ${q.required ? 'bg-primary/20 text-primary' : 'bg-outline/30 text-on-surface-variant'}`}>{q.required ? 'Zorunlu' : 'Opsiyonel'}</span>
-                        {q.options && q.options.length > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-secondary/20 text-secondary">
-                            Seçenekler: {Array.isArray(q.options) ? q.options.join(', ') : q.options}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => moveQuestion(idx, -1)}
-                        className="text-xs px-2 py-1 bg-outline/50 rounded"
-                        disabled={idx === 0}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        onClick={() => moveQuestion(idx, 1)}
-                        className="text-xs px-2 py-1 bg-outline/50 rounded"
-                        disabled={idx === surveyDraft.questions.length - 1}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        onClick={() => {
-                          setEditingQuestionIndex(idx)
-                          setQuestionForm({
-                            id: q.id || '',
-                            label: q.label || '',
-                            type: q.type || 'text',
-                            options: Array.isArray(q.options) ? q.options.join(',') : (q.options || ''),
-                            required: q.required !== false,
-                          })
-                        }}
-                        className="text-xs px-2 py-1 bg-outline/60 rounded"
-                      >
-                        Düzenle
-                      </button>
-                      <button
-                        onClick={() => removeQuestion(idx)}
-                        className="text-error text-xs px-2 py-1"
-                      >
-                        Sil
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <h3 className="font-medium">Videolar - {videoGroupTab} Grubu</h3>
-
-            <div className="space-y-3 bg-surface-container p-4 rounded border border-outline">
-              <div className="text-xs text-on-surface-variant mb-2">
-                Grup: <span className="font-semibold text-on-surface">{videoGroupTab}</span>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">Video Etiketi</label>
-                  <input
-                    value={videoForm.label}
-                    onChange={(e) => setVideoForm({ ...videoForm, label: e.target.value })}
-                    placeholder="Video etiketi"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">Video URL</label>
-                  <input
-                    value={videoForm.url}
-                    onChange={(e) => setVideoForm({ ...videoForm, url: e.target.value })}
-                    placeholder="Video URL"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs text-on-surface-variant">Genel Soru</label>
-                <input
-                  value={videoForm.generalQuestion}
-                  onChange={(e) => setVideoForm({ ...videoForm, generalQuestion: e.target.value })}
-                  placeholder="Genel soru"
-                  className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                />
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">1. Soru</label>
-                  <input
-                    value={videoForm.question1}
-                    onChange={(e) => setVideoForm({ ...videoForm, question1: e.target.value })}
-                    placeholder="1. soru"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">1. Soru Sonraki Video</label>
-                  <select
-                    value={videoForm.nextVideo1}
-                    onChange={(e) => setVideoForm({ ...videoForm, nextVideo1: e.target.value })}
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  >
-                    <option value="">Seçiniz...</option>
-                    {surveyDraft.videos
-                      .filter(v => v.group === videoGroupTab)
-                      .map((v, i) => (
-                        <option key={i} value={v.label}>
-                          {v.label}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">2. Soru</label>
-                  <input
-                    value={videoForm.question2}
-                    onChange={(e) => setVideoForm({ ...videoForm, question2: e.target.value })}
-                    placeholder="2. soru"
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs text-on-surface-variant">2. Soru Sonraki Video</label>
-                  <select
-                    value={videoForm.nextVideo2}
-                    onChange={(e) => setVideoForm({ ...videoForm, nextVideo2: e.target.value })}
-                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
-                  >
-                    <option value="">Seçiniz...</option>
-                    {surveyDraft.videos
-                      .filter(v => v.group === videoGroupTab)
-                      .map((v, i) => (
-                        <option key={i} value={v.label}>
-                          {v.label}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={addVideo}
-                  className="flex-1 px-3 py-2 bg-primary text-white rounded hover:bg-opacity-90 transition"
-                >
-                  {editingVideoIndex !== null ? 'Videoyu Güncelle' : 'Video Ekle'}
-                </button>
-                {editingVideoIndex !== null && (
-                  <button
-                    onClick={() => {
-                      setEditingVideoIndex(null)
-                      setVideoForm({ label: '', url: '', group: videoGroupTab, generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' })
-                    }}
-                    className="px-3 py-2 bg-outline text-on-surface rounded hover:bg-outline/70 transition"
-                  >
-                    İptal
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2 max-h-96 overflow-y-auto">
-              {surveyDraft.videos
-                .map((v, i) => ({ v, i }))
-                .filter(item => item.v.group === videoGroupTab)
-                .map((item, idx, arr) => (
-                  <div
-                    key={item.i}
-                    draggable
-                    onDragStart={() => handleVideoDragStart(item.i)}
-                    onDragOver={handleVideoDragOver}
-                    onDrop={() => handleVideoDrop(item.i)}
-                    className={`text-sm bg-surface-container p-3 rounded border border-outline/40 cursor-move transition ${draggedVideoIndex === item.i ? 'opacity-50 border-primary' : ''
-                      }`}
-                  >
-                    <div className="flex justify-between items-center gap-2">
-                      <div className="flex-1">
-                        <span className="font-medium block">{idx + 1}. {item.v.label}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded inline-block mt-1 ${item.v.group === 'Kontrol' ? 'bg-blue-500/20 text-blue-600 dark:text-blue-400' :
-                          item.v.group === 'Deney' ? 'bg-green-500/20 text-green-600 dark:text-green-400' :
-                            'bg-gray-500/20 text-gray-600 dark:text-gray-400'
-                          }`}>
-                          {item.v.group || 'Kontrol'}
-                        </span>
-
-                        <div className="text-xs text-on-surface-variant mt-2 space-y-1">
-                          {item.v.generalQuestion && (
-                            <div>
-                              <span className="text-on-surface-variant">Genel Soru:</span>
-                              <span className="ml-1">{item.v.generalQuestion}</span>
-                            </div>
-                          )}
-                          {item.v.question1 && (
-                            <div>
-                              <span className="text-on-surface-variant">1. Soru:</span>
-                              <span className="ml-1">{item.v.question1}</span>
-                              {item.v.nextVideo1 && <span className="ml-2">→ {item.v.nextVideo1}</span>}
-                            </div>
-                          )}
-                          {item.v.question2 && (
-                            <div>
-                              <span className="text-on-surface-variant">2. Soru:</span>
-                              <span className="ml-1">{item.v.question2}</span>
-                              {item.v.nextVideo2 && <span className="ml-2">→ {item.v.nextVideo2}</span>}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => moveVideo(idx, -1)}
-                          className="text-xs px-2 py-1 bg-outline/50 rounded"
-                          disabled={idx === 0}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          onClick={() => moveVideo(idx, 1)}
-                          className="text-xs px-2 py-1 bg-outline/50 rounded"
-                          disabled={idx === arr.length - 1}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          onClick={() => {
-                            setEditingVideoIndex(item.i)
-                            setVideoForm(normalizeVideo(item.v))
-                          }}
-                          className="text-xs px-2 py-1 bg-outline/60 rounded"
-                        >
-                          Düzenle
-                        </button>
-                        <button
-                          onClick={() => removeVideo(item.i)}
-                          className="text-error text-xs px-2 py-1"
-                        >
-                          Sil
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-
-        {surveyConfig?.published && (
-          <p className="text-xs text-on-surface-variant">Yayınlanan anket güncellendiğinde yeni sürüm devreye girecektir.</p>
-        )}
-      </div>
-    </div>
-  )
-}
-
 // Main AdminPanel Component
 const AdminPanel = ({ toggleTheme, isDark }) => {
-  //('[DEBUG AdminPanel] Render edildi')
   const { userData } = useAuth()
   const navigate = useNavigate()
   const [activeMenu, setActiveMenu] = useState('survey')
@@ -492,12 +25,13 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   // Survey state
   const [surveyDraft, setSurveyDraft] = useState({ videos: [], questions: [], published: false, triggerMode: 'test', triggerTime: 5 })
   const [surveyConfig, setSurveyConfig] = useState(null)
-  const [surveyConfigs, setSurveyConfigs] = useState({})
   const [videoForm, setVideoForm] = useState({ label: '', url: '', group: 'Kontrol', generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' })
   const [questionForm, setQuestionForm] = useState({ id: '', label: '', type: 'text', options: '', required: true })
   const [editingVideoIndex, setEditingVideoIndex] = useState(null)
   const [editingQuestionIndex, setEditingQuestionIndex] = useState(null)
   const [draggedVideoIndex, setDraggedVideoIndex] = useState(null)
+
+  useSessionTimeout()
 
   const handleVideoDragStart = (idx) => {
     setDraggedVideoIndex(idx)
@@ -528,98 +62,41 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }, [videoGroupTab])
 
-  // Other states
-  const [users, setUsers] = useState([])
-  const [responses, setResponses] = useState([])
-
-  useSessionTimeout()
-
-  const loadAllData = useCallback(async () => {
+  const loadSurveyData = useCallback(async () => {
     setLoading(true)
     try {
-      // Tüm üç grubu paralel olarak yükle
-      const [allUsers, configTumu, configKontrol, configDeney, resp] = await Promise.all([
-        getAllUsers(),
-        getSurveyConfig('Tümü'),
-        getSurveyConfig('Kontrol'),
-        getSurveyConfig('Deney'),
-        getSurveyResponses(),
-      ])
-      //console.log('[DEBUG AdminPanel] getAllUsers sonucu:', allUsers)
-      setUsers(allUsers || [])
-      setSurveyConfigs({
-        'Tümü': configTumu,
-        'Kontrol': configKontrol,
-        'Deney': configDeney,
-      })
-
-      // Responses'lara video seçim bilgilerini ekle
-      const enrichedResponses = (resp || []).map(response => {
-        const userData = allUsers?.find(u => u.uid === (response.userRef || response.uid))
-        // choice_1, choice_2, ... alanlarını ekle
-        const videoChoices = {}
-        if (userData) {
-          for (let i = 1; i <= 15; i++) {
-            const choiceKey = `choice_${i}`
-            if (userData[choiceKey]) {
-              videoChoices[choiceKey] = userData[choiceKey]
-            }
-          }
-        }
-        return {
-          ...response,
-          videoChoices: videoChoices,
-          videoProgress: userData?.videoProgress || null
-        }
-      })
-      setResponses(enrichedResponses)
-
-      // Mevcut sekmeden config'i al
-      let activeConfig, videos, questions
-
-      if (videoGroupTab === 'Tümü') {
-        activeConfig = configTumu
-        videos = activeConfig?.videos || []
-        questions = activeConfig?.questions || []
-      } else if (videoGroupTab === 'Kontrol') {
-        activeConfig = configKontrol
-        videos = activeConfig?.videos || []
-        questions = []
-      } else {
-        activeConfig = configDeney
-        videos = activeConfig?.videos || []
-        questions = []
-      }
-
-      if (activeConfig) {
-        setSurveyConfig(activeConfig)
+      const config = await getSurveyConfig(videoGroupTab)
+      if (config) {
+        setSurveyConfig(config)
         setSurveyDraft({
-          videos,
-          questions,
-          published: !!activeConfig.published,
-          triggerMode: activeConfig.triggerMode || 'test',
-          triggerTime: activeConfig.triggerTime || 5
+          videos: config.videos || [],
+          questions: config.questions || [],
+          published: !!config.published,
+          triggerMode: config.triggerMode || 'test',
+          triggerTime: config.triggerTime || 5
         })
       } else {
-        // Hiçbir config yoksa boş draft
+        setSurveyConfig(null)
         setSurveyDraft({
           videos: [],
-          questions: videoGroupTab === 'Tümü' ? [] : [],
+          questions: [],
           published: false,
           triggerMode: 'test',
           triggerTime: 5
         })
       }
     } catch (error) {
-      //console.error('[DEBUG AdminPanel] loadAllData hata:', error)
+      console.error(`[AdminPanel] Error loading ${videoGroupTab} survey data:`, error)
     } finally {
       setLoading(false)
     }
   }, [videoGroupTab])
 
   useEffect(() => {
-    loadAllData()
-  }, [loadAllData, videoGroupTab])
+    if (activeMenu === 'survey') {
+      loadSurveyData()
+    }
+  }, [loadSurveyData, activeMenu, videoGroupTab])
 
   const normalizeVideo = (v) => {
     if (!v) return { label: '', url: '', group: 'Kontrol', generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' }
@@ -635,26 +112,11 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }
 
-  const migrateVideosToGroups = (videos) => {
-    if (!Array.isArray(videos)) return []
-    const result = []
-    videos.forEach(v => {
-      if (!v.group || v.group === 'Tümü') {
-        result.push({ ...v, group: 'Kontrol' })
-        result.push({ ...v, group: 'Deney' })
-      } else {
-        result.push({ ...v })
-      }
-    })
-    return result
-  }
-
   const addVideo = () => {
     if (!videoForm.label.trim()) return
     if (editingVideoIndex === null && !videoForm.url.trim()) return
 
     const normalizedVideo = normalizeVideo({ ...videoForm, group: videoGroupTab })
-    // Grup alanını aktif tabdan ayarla - Tümü sekmesinde kaydedilen videolar "Tümü" olarak kalmalı
     normalizedVideo.group = videoGroupTab
 
     if (editingVideoIndex !== null) {
@@ -675,35 +137,6 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     if (editingVideoIndex === idx) {
       setEditingVideoIndex(null)
       setVideoForm({ label: '', url: '', group: videoGroupTab, generalQuestion: '', question1: '', nextVideo1: '', question2: '', nextVideo2: '' })
-    }
-  }
-
-  const handleDeleteResponse = async (idx) => {
-    try {
-      const responseToDelete = responses[idx]
-      if (!responseToDelete) return
-
-      // response doküman id'si çeşitli alanlarda olabilir; önce uygun alanı al
-      const responseDocId = responseToDelete.uid || responseToDelete.id || responseToDelete.responseId || responseToDelete.userRef
-      if (!responseDocId) {
-        console.error('Silme başarısız: response id bulunamadı', responseToDelete)
-        return
-      }
-
-      // Firestore'dan yanıtı sil
-      const firestoreModule = await import('firebase/firestore')
-      const db = firestoreModule.getFirestore()
-      const { doc, deleteDoc } = firestoreModule
-
-      // Responses belgeleri `surveys/<surveyId>/responses/<docId>` altında tutuluyor
-      await deleteDoc(doc(db, 'surveys', 'current', 'responses', responseDocId))
-
-      // State'i güncelle
-      setResponses(prev => prev.filter((_, i) => i !== idx))
-    } catch (error) {
-      console.error('Yanıt silme hatası', error)
-      // Kullanıcıya bilgi ver
-      try { alert('Yanıt silinirken hata oluştu. Konsolu kontrol edin.') } catch (e) { }
     }
   }
 
@@ -795,43 +228,12 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     }
   }
 
-  const handleSeedVideos = async () => {
-    if (!window.confirm('Kontrol Grubu ve Deney Grubu için örnek videoları eklemek istediğinize emin misiniz?')) return
-
-    setLoading(true)
-    try {
-      const result = await seedVideosByGroup()
-      alert(`✅ Videoları seed ettim!\n\nKontrol Grubu: ${result.kontrolVideos.length} video\nDeney Grubu: ${result.deneyVideos.length} video`)
-      await loadAllData()
-    } catch (error) {
-      alert('Hata: ' + error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleDeleteVideos = async () => {
-    if (!window.confirm('Kontrol Grubu ve Deney Grubu tüm videoları silmek istediğinize emin misiniz?')) return
-
-    setLoading(true)
-    try {
-      await deleteVideosByGroup()
-      alert('✅ Test videoları silindi!')
-      await loadAllData()
-    } catch (error) {
-      alert('Hata: ' + error.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   if (userData?.group !== 'Admin') {
     return <div className="p-6">Erişim Reddedildi</div>
   }
 
   return (
     <div className="min-h-screen bg-surface text-on-surface dark:text-white flex flex-col">
-      {/* App Bar */}
       <nav className={`w-full px-6 py-4 flex justify-between items-center border-b border-outline/40 ${isDark ? 'bg-black/40' : 'bg-gray-100'}`}>
         <div className="flex items-center gap-4">
           <button
@@ -862,73 +264,54 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         </div>
       </nav>
 
-      {/* Main Content */}
       <main className="flex-1 flex overflow-hidden">
         <AdminSidebar activeMenu={activeMenu} setActiveMenu={setActiveMenu} navigate={navigate} />
 
         <section className="flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center">
-                <div className="text-on-surface-variant mb-4">Veriler yükleniyor...</div>
-              </div>
-            </div>
-          ) : (
-            <>
-              {activeMenu === 'survey' && (
-                <SurveyBuilder
-                  surveyDraft={surveyDraft}
-                  videoForm={videoForm}
-                  setVideoForm={setVideoForm}
-                  videoGroupTab={videoGroupTab}
-                  setVideoGroupTab={setVideoGroupTab}
-                  normalizeVideo={normalizeVideo}
-                  addVideo={addVideo}
-                  removeVideo={removeVideo}
-                  moveVideo={moveVideo}
-                  editingVideoIndex={editingVideoIndex}
-                  setEditingVideoIndex={setEditingVideoIndex}
-                  questionForm={questionForm}
-                  setQuestionForm={setQuestionForm}
-                  addQuestion={addQuestion}
-                  removeQuestion={removeQuestion}
-                  moveQuestion={moveQuestion}
-                  editingQuestionIndex={editingQuestionIndex}
-                  setEditingQuestionIndex={setEditingQuestionIndex}
-                  handleSaveDraft={handleSaveDraft}
-                  handlePublish={handlePublish}
-                  surveyConfig={surveyConfig}
-                  loadAllData={loadAllData}
-                  draggedVideoIndex={draggedVideoIndex}
-                  handleVideoDragStart={handleVideoDragStart}
-                  handleVideoDragOver={handleVideoDragOver}
-                  handleVideoDrop={handleVideoDrop}
-                />
-              )}
+          {activeMenu === 'survey' && (
+            loading ? (
+              <div className="flex items-center justify-center h-full">Anket verileri yükleniyor...</div>
+            ) : (
+              <SurveyBuilder
+                surveyDraft={surveyDraft}
+                videoForm={videoForm}
+                setVideoForm={setVideoForm}
+                videoGroupTab={videoGroupTab}
+                setVideoGroupTab={setVideoGroupTab}
+                normalizeVideo={normalizeVideo}
+                addVideo={addVideo}
+                removeVideo={removeVideo}
+                moveVideo={moveVideo}
+                editingVideoIndex={editingVideoIndex}
+                setEditingVideoIndex={setEditingVideoIndex}
+                questionForm={questionForm}
+                setQuestionForm={setQuestionForm}
+                addQuestion={addQuestion}
+                removeQuestion={removeQuestion}
+                moveQuestion={moveQuestion}
+                editingQuestionIndex={editingQuestionIndex}
+                setEditingQuestionIndex={setEditingQuestionIndex}
+                handleSaveDraft={handleSaveDraft}
+                handlePublish={handlePublish}
+                surveyConfig={surveyConfig}
+                draggedVideoIndex={draggedVideoIndex}
+                handleVideoDragStart={handleVideoDragStart}
+                handleVideoDragOver={handleVideoDragOver}
+                handleVideoDrop={handleVideoDrop}
+              />
+            )
+          )}
 
-              {activeMenu === 'responses' && (
-                <SurveyResponsesPanel
-                  responses={responses}
-                  users={users}
-                  surveyConfig={surveyConfig}
-                  surveyConfigs={surveyConfigs}
-                  onRefresh={loadAllData}
-                  onDeleteResponse={handleDeleteResponse}
-                />
-              )}
+          {activeMenu === 'responses' && (
+            <SurveyResponsesPanel />
+          )}
 
-              {activeMenu === 'users' && (
-                <UserManagementPanel
-                  users={users}
-                  setUsers={setUsers}
-                  loadAllData={loadAllData}
-                />
-              )}
+          {activeMenu === 'users' && (
+            <UserManagementPanel />
+          )}
 
-              {activeMenu === 'welcome' && (
-                <WelcomeMessagePanel onRefresh={loadAllData} />
-              )}
-            </>
+          {activeMenu === 'welcome' && (
+            <WelcomeMessagePanel />
           )}
         </section>
       </main>

@@ -151,6 +151,15 @@ export const logoutUser = async () => {
   }
 }
 
+
+// Helper: Move Admin user(s) to the end of the array
+export function moveAdminToEnd(users) {
+  if (!Array.isArray(users)) return users;
+  const admins = users.filter(u => (u.type === 'AB' && (u.fullName?.toLowerCase() === 'admin' || u.email === 'test@test.com')));
+  const others = users.filter(u => !admins.includes(u));
+  return [...others, ...admins];
+}
+
 export const getUserData = async (uid) => {
   try {
     const docRef = doc(db, 'users', uid)
