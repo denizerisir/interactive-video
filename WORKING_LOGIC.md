@@ -4,17 +4,34 @@ Bu doküman, projenin `develop` branch'indeki kod yapısını, temel mekanizmala
 
 ---
 
-## 1. Genel Mimari ve Teknoloji Yığını
+## 1. Genel Mimari, Teknoloji Yığını ve Bağımlılıklar
 
-Proje, **React (v18)** + **Vite** + **TypeScript/JSX** tabanlı modern bir Single Page Application (SPA) mimarisine sahiptir. Sunucusuz (Serverless) yaklaşım benimsenmiş olup, arka uç servisleri için tamamen **Firebase** entegrasyonu (Authentication & Firestore) kullanılmaktadır.
+Proje, **React (v18)** + **Vite** + **TypeScript/JSX** tabanlı modern bir Single Page Application (SPA) mimarisine sahiptir. Sunucusuz (Serverless) yaklaşım benimsenmiş olup, geliştirme araçları, veritabanı ve sunum ortamı şu şekildedir:
 
-### Kullanılan Teknolojiler:
-- **UI Kütüphanesi:** React 18
-- **Derleme / Geliştirme Aracı:** Vite
-- **Yönlendirme (Routing):** React Router v6
-- **Veri Tabanı ve Kimlik Doğrulama:** Firebase SDK v10 (Auth & Firestore)
+- **Geliştirme Editörü (IDE):** Visual Studio Code (VS Code)
+- **Sunum / Barındırma Ortamı (Deployment):** Netlify (Sürekli Entegrasyon / Dağıtım - CI/CD ile)
+- **Veri Tabanı ve Kimlik Doğrulama (DB & Auth):** Firebase (Firestore NoSQL Database ve Firebase Authentication SDK v10+)
 - **Tasarım / Stil:** TailwindCSS & Material Design 3 (Material Symbols simgeleriyle birlikte)
-- **Güvenlik ve Oturum Yönetimi:** Custom Session Timeout Hook (15 dakika)
+- **Güvenlik ve Oturum Yönetimi:** Custom Session Timeout Hook (15 dakika hareketsizlik takibi)
+
+### Proje Bağımlılıkları (Dependencies - `package.json`):
+- `firebase` (`^10.12.2`): Firestore veri tabanı ve kimlik doğrulama işlemleri için.
+- `react` (`^18.3.1`): Bileşen tabanlı kullanıcı arayüzü geliştirme kütüphanesi.
+- `react-dom` (`^18.3.1`): React bileşenlerinin web tarayıcısına render edilmesini sağlar.
+- `react-router-dom` (`^6.23.1`): İstemci tarafı sayfa yönlendirmeleri ve rota koruması (`ProtectedRoute`).
+
+### Geliştirme Bağımlılıkları (DevDependencies - `package.json`):
+- `vite` (`^5.2.11`): Hızlı HMR (Hot Module Replacement) sunan modern derleyici ve yerel sunucu aracı.
+- `typescript` (`^5.4.5`): Güvenli kodlama için statik tip kontrolü.
+- `tailwindcss` (`^3.4.4`): Hızlı ve özelleştirilebilir arayüz tasarımı için CSS kütüphanesi.
+- `postcss` (`^8.4.38`) & `autoprefixer` (`^10.4.19`): CSS dosyalarını optimize eden ve tarayıcı uyumluluğu ekleyen derleme araçları.
+- `dotenv` (`^16.4.5`): `.env` ortam değişkenlerinin yüklenmesi ve yönetimi.
+- `eslint` (`^8.57.0`): Statik kod analizi ve yazım kuralları denetleyicisi.
+- `@vitejs/plugin-react` (`^4.3.1`): Vite altında React projelerini derleme eklentisi.
+- `@types/react` (`^18.3.3`) & `@types/react-dom` (`^18.3.0`): React kütüphanesi için TypeScript tip tanımları.
+- `@typescript-eslint/eslint-plugin` (`^7.13.0`) & `@typescript-eslint/parser` (`^7.13.0`): TypeScript uyumlu ESLint desteği.
+- `eslint-plugin-react-hooks` (`^4.6.2`) & `eslint-plugin-react-refresh` (`^0.4.7`): React Hook kuralları ve hızlı yenileme (HMR) eklentileri.
+
 
 ---
 
