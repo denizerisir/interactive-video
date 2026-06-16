@@ -30,30 +30,30 @@ Platformun kod tabanı, modülerlik ve sürdürülebilirlik ilkelerine uygun ola
 ```text
 src/
 ├── config/
-│   └── firebase.js         # Firebase altyapısı ile iletişimi kuran yapılandırma sınıfı
+│   └── firebase.js                 # Firebase altyapısı ile iletişimi kuran yapılandırma sınıfı
 ├── contexts/
-│   └── AuthContext.jsx     # Katılımcının oturum durumunu yöneten global state sağlayıcı
+│   └── AuthContext.jsx             # Katılımcının oturum durumunu yöneten global state sağlayıcı
 ├── services/
-│   ├── auth.service.js     # Katılımcı kayıt, oturum açma, kapama ve otomatik grup belirleme servisleri
-│   └── database.service.js # Firestore veritabanı okuma, yazma, güncelleme ve göç (migration) işlemleri
+│   ├── auth.service.js             # Katılımcı kayıt, oturum açma, kapama ve otomatik grup belirleme servisleri
+│   └── database.service.js         # Firestore veritabanı okuma, yazma, güncelleme ve göç (migration) işlemleri
 ├── hooks/
-│   └── useSessionTimeout.js# Katılımcı hareketsizliğini izleyen ve 15 dk sonunda oturumu kapatan denetleyici
+│   └── useSessionTimeout.js        # Katılımcı hareketsizliğini izleyen ve 15 dk sonunda oturumu kapatan denetleyici
 ├── components/
-│   ├── ProtectedRoute.jsx  # Sayfalara erişim yetkilerini rol bazlı (Admin/Katılımcı) denetleyen filtre
-│   ├── VideoPlayer.jsx     # Dallanmalı video oynatıcı, klavye kısayolları ve ilerleme yönetim ünitesi
-│   ├── SurveyForm.jsx      # Dinamik ölçek/anket yapılarını arayüze döken veri toplama bileşeni
-│   ├── SurveyBuilder.jsx   # Araştırmacı için sürükle-bırak video/anket tasarım arayüzü
-│   ├── WelcomeMessagePanel.jsx # Giriş sayfasındaki karşılama yönergelerini kontrol eden panel
-│   └── ...                 # Yardımcı görsel ve işlevsel alt bileşenler
+│   ├── ProtectedRoute.jsx          # Sayfalara erişim yetkilerini rol bazlı (Admin/Katılımcı) denetleyen filtre
+│   ├── VideoPlayer.jsx             # Dallanmalı video oynatıcı, klavye kısayolları ve ilerleme yönetim ünitesi
+│   ├── SurveyForm.jsx              # Dinamik ölçek/anket yapılarını arayüze döken veri toplama bileşeni
+│   ├── SurveyBuilder.jsx           # Araştırmacı için sürükle-bırak video/anket tasarım arayüzü
+│   ├── WelcomeMessagePanel.jsx     # Giriş sayfasındaki karşılama yönergelerini kontrol eden panel
+│   └── ...                         # Yardımcı görsel ve işlevsel alt bileşenler
 ├── pages/
-│   ├── LoginPage.jsx       # Katılımcı demografik veri kayıt ve sisteme giriş sayfası
-│   ├── Dashboard.jsx       # Deney karşılama ekranı, yönergeler ve ilerleme durumu gösterge kartı
-│   ├── AdminPanel.jsx      # Araştırmacı kontrol konsolunun ana kontrol arayüzü
-│   └── ThankYou.jsx        # Deney başarıyla sonlandığında katılımcıya gösterilen kapanış sayfası
+│   ├── LoginPage.jsx               # Katılımcı demografik veri kayıt ve sisteme giriş sayfası
+│   ├── Dashboard.jsx               # Deney karşılama ekranı, yönergeler ve ilerleme durumu gösterge kartı
+│   ├── AdminPanel.jsx              # Araştırmacı kontrol konsolunun ana kontrol arayüzü
+│   └── ThankYou.jsx                # Deney başarıyla sonlandığında katılımcıya gösterilen kapanış sayfası
 ├── routes/
-│   └── index.jsx           # Proje içi URL yönlendirme şeması (Routing)
-├── App.jsx                 # Uygulamanın kök bileşeni ve tema (Dark/Light mode) yöneticisi
-└── main.jsx                # React uygulamasının DOM ağacına bağlandığı giriş noktası
+│   └── index.jsx                   # Proje içi URL yönlendirme şeması (Routing)
+├── App.jsx                         # Uygulamanın kök bileşeni ve tema (Dark/Light mode) yöneticisi
+└── main.jsx                        # React uygulamasının DOM ağacına bağlandığı giriş noktası
 ```
 
 ---
