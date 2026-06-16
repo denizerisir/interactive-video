@@ -174,7 +174,7 @@ Deneysel çalışmaların akademik geçerliliği ve etik kurallara uygunluğu a�
 ## 6. Deneysel Tasarım ve Metodolojik Yapı (Experimental Design)
 
 - **Yarı Deneysel Tasarım (Quasi-Experimental Design):** Sosyo-ekonomik katmanlar (`AB` ve `C1`) bloklara bölünmüş (stratified blocks) ve her blok kendi içinde eşit sayıda Deney ve Kontrol grubuna ayrılmıştır.
-- **Seçim Yanlılığının Önlenmesi (Selection Bias):** Gruplama atamaları ardışık eşleştirme prensibine göre sistem tarafından otomatik yapılır. Bu sayede araştırmacının veya deneğin grubu seçme şansı ortadan kaldırılarak dışsal geçerlilik (external validity) artırılmıştır.
+- **Seçim Yanlılığının Önlenmesi (Selection Bias):** Gruplama atamaları ardışık eşleştirme prensibine göre sistem tarafından otomatik yapılır. Bu sayede araştırmacının veya katılımcının grubu seçme olasılığı ortadan kaldırılarak dışsal geçerlilik (external validity) artırılmıştır.
 
 ---
 
