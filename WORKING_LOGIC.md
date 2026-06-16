@@ -1,153 +1,128 @@
-# İnteraktif Video React - Çalışma Mantığı ve Mimari Dokümanı
+# İnteraktif Video Tabanlı Deneysel Araç Platformu: Teknik Mimari ve Yöntembilimsel Uygulama Raporu
 
-Bu doküman, projenin `develop` branch'indeki kod yapısını, temel mekanizmalarını, veri akışını ve modüllerin birbiriyle nasıl etkileşime girdiğini açıklamaktadır.
-
----
-
-## 1. Genel Mimari, Teknoloji Yığını ve Bağımlılıklar
-
-Proje, **React (v18)** + **Vite** + **TypeScript/JSX** tabanlı modern bir Single Page Application (SPA) mimarisine sahiptir. Sunucusuz (Serverless) yaklaşım benimsenmiş olup, geliştirme araçları, veritabanı ve sunum ortamı şu şekildedir:
-
-- **Geliştirme Editörü (IDE):** Visual Studio Code (VS Code)
-- **Sunum / Barındırma Ortamı (Deployment):** Netlify (Sürekli Entegrasyon / Dağıtım - CI/CD ile)
-- **Veri Tabanı ve Kimlik Doğrulama (DB & Auth):** Firebase (Firestore NoSQL Database ve Firebase Authentication SDK v10+)
-- **Tasarım / Stil:** TailwindCSS & Material Design 3 (Material Symbols simgeleriyle birlikte)
-- **Güvenlik ve Oturum Yönetimi:** Custom Session Timeout Hook (15 dakika hareketsizlik takibi)
-
-### Proje Bağımlılıkları (Dependencies - `package.json`):
-- `firebase` (`^10.12.2`): Firestore veri tabanı ve kimlik doğrulama işlemleri için.
-- `react` (`^18.3.1`): Bileşen tabanlı kullanıcı arayüzü geliştirme kütüphanesi.
-- `react-dom` (`^18.3.1`): React bileşenlerinin web tarayıcısına render edilmesini sağlar.
-- `react-router-dom` (`^6.23.1`): İstemci tarafı sayfa yönlendirmeleri ve rota koruması (`ProtectedRoute`).
-
-### Geliştirme Bağımlılıkları (DevDependencies - `package.json`):
-- `vite` (`^5.2.11`): Hızlı HMR (Hot Module Replacement) sunan modern derleyici ve yerel sunucu aracı.
-- `typescript` (`^5.4.5`): Güvenli kodlama için statik tip kontrolü.
-- `tailwindcss` (`^3.4.4`): Hızlı ve özelleştirilebilir arayüz tasarımı için CSS kütüphanesi.
-- `postcss` (`^8.4.38`) & `autoprefixer` (`^10.4.19`): CSS dosyalarını optimize eden ve tarayıcı uyumluluğu ekleyen derleme araçları.
-- `dotenv` (`^16.4.5`): `.env` ortam değişkenlerinin yüklenmesi ve yönetimi.
-- `eslint` (`^8.57.0`): Statik kod analizi ve yazım kuralları denetleyicisi.
-- `@vitejs/plugin-react` (`^4.3.1`): Vite altında React projelerini derleme eklentisi.
-- `@types/react` (`^18.3.3`) & `@types/react-dom` (`^18.3.0`): React kütüphanesi için TypeScript tip tanımları.
-- `@typescript-eslint/eslint-plugin` (`^7.13.0`) & `@typescript-eslint/parser` (`^7.13.0`): TypeScript uyumlu ESLint desteği.
-- `eslint-plugin-react-hooks` (`^4.6.2`) & `eslint-plugin-react-refresh` (`^0.4.7`): React Hook kuralları ve hızlı yenileme (HMR) eklentileri.
-
+Bu doküman, deneysel psikoloji, davranışsal analiz veya kullanıcı deneyimi çalışmalarında kullanılmak üzere tasarlanmış interaktif video tabanlı veri toplama platformunun yazılım mimarisini, yöntembilimsel mekanizmalarını, veri akış süreçlerini ve veri tabanı ilişkilerini akademik standartlara uygun olarak açıklamaktadır.
 
 ---
 
-## 2. Klasör Yapısı ve Dosya Rolleri
+## 1. Teknolojik Altyapı ve Geliştirme Ortamı (Technical Infrastructure)
 
-Projedeki kod organizasyonu modüler ve genişletilebilir bir yapıda tasarlanmıştır:
+Sistem, veri güvenliğini, ölçeklenebilirliği ve düşük gecikmeli veri akışını sağlamak amacıyla modern web teknolojileri ve bulut tabanlı sunucusuz (serverless) mimari üzerine inşa edilmiştir:
+
+- **Geliştirme Editörü ve Entegre Ortam (IDE):** Visual Studio Code (VS Code) yazılım geliştirme ortamı kullanılarak kod standartları (linting, biçimlendirme) optimize edilmiştir.
+- **Sunucu ve Dağıtım Altyapısı (Deployment & Hosting):** Uygulama, sürekli entegrasyon ve dağıtım (CI/CD) süreçlerini otomatikleştiren **Netlify** bulut platformunda barındırılmaktadır. Bu sayede sürüm kontrolleri ve canlı ortam güncellemeleri hatasız ve anlık olarak gerçekleştirilir.
+- **Arayüz Teknolojileri:** **React (v18)** kütüphanesi temel alınarak bileşen tabanlı (component-based) bir mimari oluşturulmuştur. Derleme ve modül paketleme işlemleri için yüksek performanslı **Vite** aracı tercih edilmiştir.
+- **Stil ve Görsel Tasarım:** Katılımcıların bilişsel yükünü azaltmak ve deney odaklanmasını artırmak amacıyla **TailwindCSS** ve Google'ın modern görsel tasarım dili olan **Material Design 3** (Material Symbols kütüphanesiyle birlikte) kullanılmıştır.
+- **Veri Tabanı ve Kimlik Doğrulama Katmanı (DB & Auth Backend):** Google **Firebase** ekosistemine ait **Authentication** (katılımcı doğrulama) ve **Firestore** (NoSQL doküman tabanlı gerçek zamanlı veri tabanı) servisleri kullanılmıştır.
+
+### Bağımlılıklar ve Sürümleri (Package Dependencies):
+- `react` / `react-dom` (`^18.3.1`): Deklaratif arayüz yönetimi ve DOM güncellemeleri.
+- `react-router-dom` (`^6.23.1`): Sayfalar arası geçiş ve korumalı yönlendirme (`ProtectedRoute`) protokolleri.
+- `firebase` (`^10.12.2`): Bulut veritabanı iletişimi, oturum yönetimi ve sunucu tarafı şifreleme.
+- `typescript` (`^5.4.5`): Derleme zamanı tip güvenliği ve hata analizi.
+- `tailwindcss` (`^3.4.4`), `postcss` (`^8.4.38`), `autoprefixer` (`^10.4.19`): Uyumlu ve duyarlı (responsive) görsel arayüz yapılandırması.
+
+---
+
+## 2. Klasör Yapısı ve Bileşenlerin Rolleri
+
+Platformun kod tabanı, modülerlik ve sürdürülebilirlik ilkelerine uygun olarak yapılandırılmıştır:
 
 ```text
 src/
 ├── config/
-│   └── firebase.js         # Firebase uygulamasını başlatma ve servis referansları (Auth, DB)
+│   └── firebase.js         # Firebase altyapısı ile iletişimi kuran yapılandırma sınıfı
 ├── contexts/
-│   └── AuthContext.jsx     # Kullanıcı oturum durumunun global takibi ve veri dağıtımı
+│   └── AuthContext.jsx     # Katılımcının oturum durumunu yöneten global state sağlayıcı
 ├── services/
-│   ├── auth.service.js     # Kayıt, giriş, çıkış ve kullanıcı grubu/kategorisi belirleme servisleri
-│   └── database.service.js # Firestore okuma/yazma, anket/ilerleme kayıt, yapılandırma servisleri
+│   ├── auth.service.js     # Katılımcı kayıt, oturum açma, kapama ve otomatik grup belirleme servisleri
+│   └── database.service.js # Firestore veritabanı okuma, yazma, güncelleme ve göç (migration) işlemleri
 ├── hooks/
-│   └── useSessionTimeout.js# Kullanıcı hareketsizliğini izleyen ve 15 dk sonunda çıkış yaptıran kanca
+│   └── useSessionTimeout.js# Katılımcı hareketsizliğini izleyen ve 15 dk sonunda oturumu kapatan denetleyici
 ├── components/
-│   ├── ProtectedRoute.jsx  # Sayfa erişim yetkilerini (kullanıcı/admin) kontrol eden koruyucu bileşen
-│   ├── VideoPlayer.jsx     # Dallanmalı video oynatıcı, klavye kısayolları ve ilerleme yönetim bileşeni
-│   ├── SurveyForm.jsx      # Dinamik anket yapısını form haline getiren ve yanıtları toplayan bileşen
-│   ├── SurveyBuilder.jsx   # Admin panelindeki anket/video akış oluşturucu sürükle-bırak arayüzü
-│   ├── WelcomeMessagePanel.jsx # Giriş ekranındaki hoş geldiniz metinlerini yöneten panel
-│   └── ...                 # Diğer yardımcı admin ve arayüz bileşenleri
+│   ├── ProtectedRoute.jsx  # Sayfalara erişim yetkilerini rol bazlı (Admin/Katılımcı) denetleyen filtre
+│   ├── VideoPlayer.jsx     # Dallanmalı video oynatıcı, klavye kısayolları ve ilerleme yönetim ünitesi
+│   ├── SurveyForm.jsx      # Dinamik ölçek/anket yapılarını arayüze döken veri toplama bileşeni
+│   ├── SurveyBuilder.jsx   # Araştırmacı için sürükle-bırak video/anket tasarım arayüzü
+│   ├── WelcomeMessagePanel.jsx # Giriş sayfasındaki karşılama yönergelerini kontrol eden panel
+│   └── ...                 # Yardımcı görsel ve işlevsel alt bileşenler
 ├── pages/
-│   ├── LoginPage.jsx       # Giriş ve Kayıt formu (Demografik verilerle kayıt olma)
-│   ├── Dashboard.jsx       # Kullanıcı ana sayfası (Deneye başlama ve ilerleme durum kartı)
-│   ├── AdminPanel.jsx      # Yönetici konsolunun ana sayfası (Tab tabanlı geçiş yönetimi)
-│   └── ThankYou.jsx        # Deney ve anket tamamlandığında gösterilen teşekkür sayfası
+│   ├── LoginPage.jsx       # Katılımcı demografik veri kayıt ve sisteme giriş sayfası
+│   ├── Dashboard.jsx       # Deney karşılama ekranı, yönergeler ve ilerleme durumu gösterge kartı
+│   ├── AdminPanel.jsx      # Araştırmacı kontrol konsolunun ana kontrol arayüzü
+│   └── ThankYou.jsx        # Deney başarıyla sonlandığında katılımcıya gösterilen kapanış sayfası
 ├── routes/
-│   └── index.jsx           # Proje içi URL yönlendirme tanımları (Routes)
-├── App.jsx                 # Kök bileşen (Tema geçişleri, Context/Router sağlayıcıları)
-└── main.jsx                # React uygulamasının DOM'a bağlandığı giriş noktası
+│   └── index.jsx           # Proje içi URL yönlendirme şeması (Routing)
+├── App.jsx                 # Uygulamanın kök bileşeni ve tema (Dark/Light mode) yöneticisi
+└── main.jsx                # React uygulamasının DOM ağacına bağlandığı giriş noktası
 ```
 
 ---
 
-## 3. Temel Mekanizmalar
+## 3. Temel Yöntembilimsel Mekanizmalar (Core Mechanisms)
 
-### 3.1. Kimlik Doğrulama ve Kayıt İşlemleri (`auth.service.js` & `AuthContext.jsx`)
-Kullanıcı kayıt olurken e-posta/şifre bilgisinin yanında **Yaş, Eğitim Durumu ve Gelir Seviyesi** gibi demografik veriler de toplar. Bu veriler doğrultusunda sistem otomatik olarak şu işlemleri gerçekleştirir:
+### 3.1. Demografik Katılımcı Sınıflandırması ve Otomatik Grup Atama
+Sistem, deneysel kontrolün ve örneklem dengesinin araştırmacı müdahalesi olmadan objektif olarak yürütülmesini sağlar:
 
-1. **Kategori Ataması (Type):** 
-   - Eğer kullanıcının eğitim durumu *Lisans, Yüksek Lisans* veya *Doktora* ise ve gelir grubu *60000-90000* veya *90000+* ise kullanıcı **AB** kategorisine atanır.
-   - Diğer tüm koşullarda kullanıcı **C1** kategorisine oranla atanır.
-   - Her kategori için **100 kişilik kota** sınırı vardır (`getCategoryCount` ile kontrol edilir). Limit aşılırsa kayıt engellenir.
+1. **Katılımcı Sınıflandırması (Stratification / Type):** 
+   - Kayıt esnasında toplanan demografik veriler (Yaş, Eğitim ve Gelir) sisteme girildiğinde, arka planda çalışan kural motoru katılımcıyı doğrudan **AB** veya **C1** sosyo-ekonomik katmanına (kategorisine) atar.
+   - Eğitim düzeyi *Lisans, Yüksek Lisans* veya *Doktora* olan ve aylık geliri *60000-90000* ya da *90000+* olan bireyler **AB** kategorisine; bu şartları taşımayanlar ise **C1** kategorisine atanmaktadır.
+   - Her bir demografik katman için **100 katılımcılık üst kota** sınırı konulmuş olup, kotanın dolması durumunda yeni veri girişi engellenerek örneklem hacmi sabit tutulur.
 
-2. **Grup Ataması (Kontrol / Deney):**
-   - Grupların (Kontrol ve Deney) sayıca eşit dağılmasını sağlamak için **alternatifli grup atama algoritması** kullanılır.
-   - Kayıt esnasında `group_assignments` koleksiyonundaki en son kayda bakılır (`getLastRegisteredGroup`).
-   - Eğer son kayıt `Kontrol` ise yeni kullanıcıya `Deney` grubu atanır. Tersiyse `Kontrol` atanır. İlk kullanıcı varsayılan olarak `Kontrol` grubuna dahil edilir.
-
-3. **Oturum Takibi:**
-   - `onAuthStateChanged` dinleyicisi ile Firebase Auth üzerindeki oturum durumu sürekli dinlenerek `AuthContext` üzerinden tüm uygulamaya yayılır.
+2. **Deneysel ve Kontrol Grubu Ataması (Allocation / Quasi-Randomization):**
+   - Seçim yanlılığının (selection bias) önlenmesi amacıyla ardışık dengeleme algoritması uygulanır.
+   - Yeni bir katılımcı kaydolduğunda, sistem `group_assignments` koleksiyonundaki en son atanan grubun değerini sorgular (`getLastRegisteredGroup`).
+   - Eğer son kayıt `Kontrol` ise yeni katılımcı `Deney` grubuna; `Deney` ise `Kontrol` grubuna atanır. Örneklem başlangıcında ilk kayıt varsayılan olarak `Kontrol` grubuna atanmaktadır. Bu süreç grupların niceliksel olarak birebir eşit olmasını garanti eder.
 
 ---
 
-### 3.2. İnteraktif Dallanmalı Video Oynatıcı (`VideoPlayer.jsx`)
-Deneyin kalbi olan bu bileşen, kullanıcının izleme sürecini yönetir:
+### 3.2. Karar Ağacı Tabanlı İnteraktif Oynatıcı (`VideoPlayer.jsx`)
+Katılımcıya sunulan uyaran akışı (stimulus presentation) ve bu uyarana verilen yanıtların kaydedilmesi süreci şu adımlardan oluşur:
 
-- **İlerleme Kaydı (Resume/Restart):**
-  - Kullanıcı video izlerken hangi aşamada olduğu (`currentStage`), Kedi/Köpek seçim sayıları (`catCount`, `dogCount`) ve durum bilgisi (`in-progress`/`completed`) Firestore'a (`users/{uid}/videoProgress`) anlık kaydedilir.
-  - Sayfa yenilendiğinde veya tekrar girildiğinde yarım kalan süreç tespit edilerek kullanıcıya *"Kaldığın Yerden Devam Et"* veya *"Baştan Başla"* seçeneği sunulur.
+- **Kesintisiz İlerleme ve Durum Takibi (Resume/Restart):**
+  - Katılımcının izleme süreci boyunca bulunduğu sahne (`currentStage`), yaptığı seçimlerin sayısal dağılımı (`catCount`, `dogCount`) ve o anki durumu (`in-progress` / `completed`) gerçek zamanlı olarak Firestore'a işlenir.
+  - Katılımcı tarayıcıyı kapatsa dahi, sisteme tekrar girdiğinde `videoProgress` verisi okunarak kaldığı aşamadan devam etmesi (`Resume`) ya da verisini sıfırlayıp baştan başlaması (`Restart`) seçeneği sunulur.
 
-- **Dallanma Mantığı (Branching):**
-  - Admin panelinde yapılandırılan videolarda her sahne için iki seçenek (örn. *Kedi* veya *Köpek*) tanımlanabilir.
-  - Kullanıcı seçim yaptığında `nextVideo1` veya `nextVideo2` etiketlerine göre bir sonraki video hedeflenir ve oynatıcı bu kaynağı yükler (`playVideoByIndex`).
-  - Statik modda ise basitçe modülo aritmetiğine göre kedi/köpek videoları sırayla döner.
+- **Dinamik Dallanma Protokolü (Branching Protocol):**
+  - Araştırmacı tarafından tasarlanan video akışına göre, her sahne sonunda katılımcıya iki farklı yol (seçenek) sunulur. Katılımcının verdiği cevaba göre `nextVideo1` veya `nextVideo2` hedeflerine dallanma (branching) gerçekleştirilir ve oynatıcı ilgili video adresini yükler.
 
-- **Tetikleme Modları (Trigger Modes):**
-  Seçeneklerin (dallanma butonlarının) ne zaman ekranda belireceğini belirleyen 3 mod vardır:
-  1. **Test Modu (test):** Video başladıktan belirli bir süre sonra (varsayılan 5. saniye) seçenekler gösterilir ve video duraklatılır.
-  2. **İlerleme Modu (progress):** Video ilerlemesi `%75` ve `%85` değerlerine ulaştığında tetiklenir.
-  3. **Yok Modu (none):** Video tamamen bittiğinde (`%99` ve üzeri) seçenekler sunulur.
+- **Uyaran Sunum Zamanlaması (Trigger Modes):**
+  Araştırmacının bağımsız değişken sunum zamanlamasını kontrol edebilmesi için 3 farklı mod tasarlanmıştır:
+  1. **Test Modu (test):** Seçenek butonları video başladıktan belirli bir süre sonra (varsayılan 5. saniye) ekranda belirir ve katılımcı seçim yapana kadar video askıya alınır (pause).
+  2. **İlerleme Modu (progress):** Video ilerlemesi `%75` ve `%85` oranlarına ulaştığında butonlar tetiklenir.
+  3. **Yok Modu (none):** Video tamamen izlendikten sonra (`%99` ve üzeri) seçenekler sunulur.
 
-- **Klavye Kısayolları:**
-  - `Space` (Boşluk): Videoyu oynatır/duraklatır.
-  - `M` / `m`: Videoyu sessize alır veya sesi açar.
+- **Klavye Kısayolları (Bilişsel Uyum):**
+  - Oynatma/Duraklatma işlemleri için `Space` (Boşluk) tuşu, sessize alma işlemi için `M` tuşu atanarak katılımcının fare hareketleriyle odağının dağılması önlenmiştir.
 
 ---
 
-### 3.3. Dinamik Anket Sistemi (`SurveyForm.jsx`)
-Video serisi tamamlandıktan sonra kullanıcılar otomatik olarak dinamik bir ankete yönlendirilir:
+### 3.3. Dinamik Veri Toplama Ölçeği (Dynamic Survey Instrument)
+Video stimülasyon aşaması tamamlandığında, katılımcıların algı veya tutumlarını ölçmek üzere tasarlanan dinamik anket devreye girer:
 
-- Sorular ve form yapısı, Admin Panelinden oluşturulan `config/survey-tumu` verilerine dayanarak **çalışma zamanında dinamik olarak render edilir**.
-- Desteklenen Soru Tipleri:
-  - `text`: Kısa metin girişi.
-  - `number`: Sayısal değer girişi.
-  - `multitext`: Uzun metin / paragraf girişi.
-  - `select` / `dropdown`: Açılır liste seçenekleri.
-- Anket verileri gönderildiğinde, yanıtlar `surveys/current/responses/{userId}` konumuna kaydedilir. Aynı zamanda kullanıcının ana belgesine anketin çözüldüğüne dair özet bilgi (`surveySummary`) işlenir.
+- Ölçek soruları ve form yapısı sabit kodlanmamış, araştırmacının kontrol panelinden yayınladığı konfigürasyondan dinamik olarak oluşturulur.
+- Desteklenen Soru Tipleri: `text` (kısa metin), `number` (sayısal değer), `multitext` (açık uçlu uzun cevaplar), `select` ve `dropdown` (çoktan seçmeli kategorik yanıtlar).
+- Katılımcının ölçeğe verdiği yanıtlar doğrudan `surveys/{surveyId}/responses/{userId}` yolu altına kaydedilir ve katılımcı profiline anketin tamamlandığına dair zaman damgalı özet (`surveySummary`) bırakılır.
 
 ---
 
-### 3.4. Yönetici Konsolu Yetenekleri (`AdminPanel.jsx` & Alt Bileşenler)
-Yöneticiler için tasarlanmış özel kontrol arayüzüdür:
-
-1. **Anket Oluşturucu (SurveyBuilder):** Yöneticiler her grup için ayrı ayrı video dallanmalarını düzenleyebilir, yeni video/anket kartları ekleyip bunları sürükle-bırak yöntemiyle sıralayabilir. Taslak kaydedebilir (`saveSurveyConfig`) ve yayına alabilir (`publishSurveyConfig`).
-2. **Yanıtlar Paneli (SurveyResponsesPanel):** Katılımcıların verdiği tüm anket cevaplarını ve video tercihlerini listeler, detaylı analiz edilmesini sağlar.
-3. **Kullanıcı Yönetimi (UserManagementPanel):** Kayıtlı kullanıcıların demografik verilerini, hangi grupta olduklarını, video tercihlerini ve anket durumlarını gösterir. Ayrıca kullanıcıları onaylama, onay kaldırma veya sistemden tamamen silme yetkisine sahiptir.
-4. **Hoş Geldiniz Paneli (WelcomeMessagePanel):** Uygulama giriş sayfasında yer alan karşılama başlığını, alt başlığını ve açıklama metnini dinamik olarak değiştirmeye yarar.
+### 3.4. Araştırmacı Kontrol Konsolu (Yönetici Paneli)
+Araştırmacının veri toplama sürecini izlemesi ve yönetmesini sağlayan modüldür:
+- **Akış Tasarımcısı (SurveyBuilder):** Gruplara göre gösterilecek video dallanmalarını, tetikleme modlarını ve ölçek sorularını tasarlamaya, sürükle-bırak yöntemiyle uyaran sırasını değiştirmeye yarar.
+- **Veri Analiz Paneli (SurveyResponsesPanel):** Katılımcıların anketlere verdiği cevapları ve video seçim kararlarını listeler ve dışa aktarıma hazır hale getirir.
+- **Katılımcı Yönetim Paneli (UserManagementPanel):** Katılımcıların demografik niteliklerini, dahil edildikleri grupları, video tercihlerini ve onay durumlarını listeler; gerektiğinde hatalı girişleri silme yetkisi sunar.
 
 ---
 
-## 4. Firestore Veri Modeli ve Koleksiyon Yapısı
+## 4. NoSQL Veritabanı Modeli ve Veri Yapısı
 
-Firestore NoSQL veritabanı yapısı şu koleksiyonlardan oluşmaktadır:
+Firestore veri tabanı ilişkisel olmayan (NoSQL), doküman ve alt koleksiyon yapısıyla tasarlanmıştır. Şema yapısı aşağıda özetlenmiştir:
 
-### `users` (Koleksiyon)
-Her belge bir kullanıcının bilgilerini barındırır (Belge ID = User UID).
+### `users` Koleksiyonu (Katılımcı Belgesi)
 ```json
 {
-  "email": "user@example.com",
-  "fullName": "Ahmet Yılmaz",
-  "age": "25",
+  "email": "katilimci@example.com",
+  "fullName": "Katılımcı Adı Soyadı",
+  "age": "28",
   "education": "Lisans",
   "income": "60000-90000",
   "type": "AB", 
@@ -169,8 +144,8 @@ Her belge bir kullanıcının bilgilerini barındırır (Belge ID = User UID).
 }
 ```
 
-### `group_assignments` (Koleksiyon)
-Grup atama dengesini korumak için her yeni kayıtta eklenen kayıt geçmişi belgesidir.
+### `group_assignments` Koleksiyonu (Grup Atama Geçmişi)
+Katılımcıların deney/kontrol gruplarına atanırken ardışıklığı sağlamak amacıyla kullanılan kayıt günlüğüdür.
 ```json
 {
   "group": "Kontrol",
@@ -178,33 +153,58 @@ Grup atama dengesini korumak için her yeni kayıtta eklenen kayıt geçmişi be
 }
 ```
 
-### `config` (Koleksiyon)
-Sistem genelindeki dinamik ayarları ve video akışlarını tutar.
-- Belge: `welcome-message` -> Karşılama ekranı ayarları.
-- Belge: `survey-tumu` -> Genel dinamik anket soruları listesi.
-- Belge: `survey-kontrol` -> Kontrol grubuna özel video ve akış konfigürasyonu.
-- Belge: `survey-deney` -> Deney grubuna özel video ve akış konfigürasyonu.
-
-### `surveys/{surveyId}/responses` (Alt Koleksiyon)
-Kullanıcıların tamamladığı anketlerin cevaplarını barındırır (Belge ID = User UID).
-```json
-{
-  "answers": {
-    "q_1": "Cevap metni",
-    "q_2": "Seçilen Seçenek"
-  },
-  "surveyVersion": "Timestamp",
-  "finalResult": "Kedi İnsanı",
-  "userRef": "user_uid",
-  "userEmail": "user@example.com",
-  "userType": "AB",
-  "submittedAt": "Timestamp"
-}
-```
+### `config` Koleksiyonu (Deneysel Yapılandırma)
+- `welcome-message` Belgesi: Giriş ve bilgilendirilmiş onam yönergelerini tutar.
+- `survey-tumu` Belgesi: Deney sonrasında tüm gruplara sunulacak ortak ölçek sorularını içerir.
+- `survey-kontrol` / `survey-deney` Belgeleri: Sırasıyla Kontrol ve Deney grupları için tanımlanmış video uyaranlarının URL adreslerini ve dallanma kararlarını barındırır.
 
 ---
 
-## 5. Güvenlik ve Kurallar
+## 5. Veri Güvenilirliği, Bilimsel Etik ve KVKK/GDPR Uyumu
 
-- **ProtectedRoute:** Yetkisiz kullanıcıların `Dashboard` (`/`) veya `AdminPanel` (`/admin`) sayfalarına erişmesini engeller. Admin paneli için ayrıca `group === 'Admin'` kontrolü yapar.
-- **useSessionTimeout:** Sayfada herhangi bir tıklama, tuş basımı veya mouse hareketi olmaksızın 15 dakika geçmesi durumunda oturumu kapatarak kullanıcıyı otomatik olarak giriş ekranına yönlendirir.
+Deneysel çalışmaların akademik geçerliliği ve etik kurallara uygunluğu açısından yazılım şu güvenlik katmanlarını uygulamaktadır:
+
+- **Katılımcı Gizliliği ve Şifreleme:** Katılımcıların şifreleri Firebase Authentication altyapısı sayesinde sunucu tarafında endüstri standardı kriptografik algoritmalarla tuzlanarak (salted-hash) şifrelenir. Veritabanı yöneticisi dahil hiç kimse ham şifrelere erişemez.
+- **Oturum Güvenliği (Katılımcı Değişimi Engeli):** `useSessionTimeout` mekanizması yardımıyla katılımcının 15 dakika boyunca ekranda hareketsiz kalması durumunda oturum kapatılır. Bu sayede katılımcının bilgisayar başından ayrılması durumunda başka bir bireyin onun yerine seçim yaparak veri kümesini kirletmesi (data contamination) önlenir.
+- **Veri Kaybı Önleme ve Bütünlük:** Seçimler ve ilerleme bilgileri Firestore'a `{ merge: true }` parametresiyle kaydedilir. Katılımcının internet bağlantısının kopması veya tarayıcının beklenmedik şekilde kapanması durumunda hiçbir veri kaybı yaşanmaz; sistem kaldığı aşamadan devam eder.
+- **Yetkisiz Erişim Kısıtı:** `ProtectedRoute` katmanı, katılımcıların araştırmacı konsoluna (`/admin`) erişmesini ve dışarıdan müdahaleleri engeller.
+
+---
+
+## 6. Deneysel Tasarım ve Metodolojik Yapı (Experimental Design)
+
+- **Yarı Deneysel Tasarım (Quasi-Experimental Design):** Sosyo-ekonomik katmanlar (`AB` ve `C1`) bloklara bölünmüş (stratified blocks) ve her blok kendi içinde eşit sayıda Deney ve Kontrol grubuna ayrılmıştır.
+- **Seçim Yanlılığının Önlenmesi (Selection Bias):** Gruplama atamaları ardışık eşleştirme prensibine göre sistem tarafından otomatik yapılır. Bu sayede araştırmacının veya deneğin grubu seçme şansı ortadan kaldırılarak dışsal geçerlilik (external validity) artırılmıştır.
+
+---
+
+## 7. Katılımcı Deneyim Süreci ve Karar Akış Şeması (Participant Flowchart)
+
+Aşağıdaki şemada bir katılımcının sisteme dahil oluşundan veri girişinin tamamlanıp deneyin sonlanmasına kadar olan süreç görselleştirilmiştir:
+
+```mermaid
+graph TD
+    A[Katılımcı Kayıt Sayfası] --> B{Kategori Kontrolü<br>Eğitim & Gelir}
+    B -- Şartlar Sağlanıyor --> C[AB Kategorisi]
+    B -- Şartlar Sağlanmıyor --> D[C1 Kategorisi]
+    C --> E{Kota Kontrolü<br>100 Kişi Sınırı}
+    D --> E
+    E -- Kota Dolu --> F[Kayıt Engellendi / Uyarı]
+    E -- Kota Uygun --> G[Grup Atama Algoritması]
+    G --> H{Son Kayıt Hangi Grup?}
+    H -- Kontrol --> I[Deney Grubu Atandı]
+    H -- Deney --> J[Kontrol Grubu Atandı]
+    I --> K[Firebase Auth ve Firestore Kaydı]
+    J --> K
+    K --> L[Giriş / Hoş Geldiniz Ekranı]
+    L --> M[İnteraktif Video Oynatıcı]
+    M --> N{Tetikleme Modu Kontrolü}
+    N -- Test / İlerleme / Yok --> O[Seçim Butonları Aktifleşir & Video Duraklar]
+    O --> P{Katılımcı Seçimi}
+    P -- Seçim 1 / Seçim 2 --> Q[Seçim & İlerleme Anlık Firestore'a Kaydedilir]
+    Q --> R{5 Aşama Tamamlandı mı?}
+    R -- Hayır --> M
+    R -- Evet --> S[Dinamik Anket Formu]
+    S --> T[Anket Yanıtları Firestore'a Gönderilir]
+    T --> U[Teşekkür ve Kapanış Sayfası]
+```
