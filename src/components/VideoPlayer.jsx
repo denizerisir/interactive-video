@@ -939,7 +939,7 @@ const VideoPlayer = ({ selectedGroup }) => {
             Seçenekler
           </span>
         </div>
-        <span className="text-[11px]">İnteraktif Video Araştırma Protokolü</span>
+        <span className="text-[11px]">İnteraktif Video Araştırma Çalışması</span>
       </div>
     </div>
   )
