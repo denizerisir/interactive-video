@@ -154,7 +154,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           </div>
           <div>
             <h1 className="text-base font-semibold text-on-surface leading-tight">
-              {welcomeMessage?.title || 'İnteraktif Video Araştırma Platformu'}
+              {welcomeMessage?.title || 'İnteraktif Video Araştırma Çalışması'}
             </h1>
           </div>
         </div>
@@ -376,7 +376,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
       {/* Footer */}
       <footer className="max-w-5xl w-full mx-auto pt-4 border-t border-surface-border flex flex-col sm:flex-row items-center justify-between text-xs text-on-surface-variant gap-2">
-        <span>İnteraktif Video Araştırma Platformu</span>
+        <span>İnteraktif Video Araştırma Çalışması</span>
         <span>Veri Güvenliği ve Gizlilik Protokolü</span>
       </footer>
     </div>

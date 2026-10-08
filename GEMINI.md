@@ -1,4 +1,4 @@
-# Antigravity Workspace Guidelines: İnteraktif Video Araştırma Platformu
+# Antigravity Workspace Guidelines: İnteraktif Video Araştırma Çalışması
 
 Bu çalışma alanındaki tüm geliştirmeler [AGENTS.md](/interactive-video/AGENTS.md) ve [.agents/rules/](/interactive-video/.agents/rules/) altındaki interaktif video ve deneysel metodoloji standartlarına uygun olarak yürütülmelidir.
 

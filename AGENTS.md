@@ -1,4 +1,4 @@
-# Antigravity Workspace Guidelines: İnteraktif Video Araştırma Platformu
+# Antigravity Workspace Guidelines: İnteraktif Video Araştırma Çalışması
 
 Bu çalışma alanı, **İnteraktif Video Tabanlı Deneysel Veri Toplama ve Araştırma Platformu** kod tabanıdır. Projede geliştirme yaparken interaktif medya mühendisliği, deneysel metodoloji ve bilişsel ergonomi standartlarına tam uyum sağlanmalıdır.
 
