@@ -4,7 +4,32 @@ import { useAuth } from '../contexts/AuthContext'
 import { getSurveyConfig, recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
 import SurveyForm from './SurveyForm'
 
-const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
+const FALLBACK_VIDEOS = [
+  '/videos/video-sky.mp4',
+  '/videos/video-cat.mp4',
+  '/videos/video-dog.mp4',
+  '/videos/video-cat-2.mp4',
+  '/videos/video-dog-2.mp4',
+]
+
+const normalizeVideoUrl = (rawUrl, fallbackIndex = 0) => {
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return FALLBACK_VIDEOS[Math.abs(fallbackIndex) % FALLBACK_VIDEOS.length]
+  }
+  const trimmed = rawUrl.trim()
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('blob:')) {
+    return trimmed
+  }
+  if (trimmed.startsWith('/')) {
+    return trimmed
+  }
+  if (trimmed.startsWith('videos/')) {
+    return `/${trimmed}`
+  }
+  return `/videos/${trimmed}`
+}
+
+const VideoPlayer = ({ selectedGroup }) => {
   const { currentUser, userData } = useAuth()
 
   // Video progress tracking
@@ -36,12 +61,47 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
   const [useDynamicVideos, setUseDynamicVideos] = useState(false)
   const [choiceMade, setChoiceMade] = useState(false)
   const [surveyConfig, setSurveyConfig] = useState(null)
-  const [activeGroup, setActiveGroup] = useState(null)
 
   const videoRef = useRef(null)
   const containerRef = useRef(null)
+  const playPromiseRef = useRef(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const TOTAL_STAGES = videoStages + surveyStageCount + 1
+
+  const safePlay = useCallback(async () => {
+    const video = videoRef.current
+    if (!video) return
+    try {
+      const p = video.play()
+      if (p !== undefined) {
+        playPromiseRef.current = p
+        await p
+        playPromiseRef.current = null
+      }
+    } catch (err) {
+      playPromiseRef.current = null
+      if (err.name !== 'AbortError') {
+        console.warn('[VideoPlayer] Play interrupted/error:', err?.message || err)
+      }
+    }
+  }, [])
+
+  const safePause = useCallback(async () => {
+    const video = videoRef.current
+    if (!video) return
+    if (playPromiseRef.current) {
+      try {
+        await playPromiseRef.current
+      } catch {
+        // play promise error absorbed
+      }
+    }
+    try {
+      video.pause()
+    } catch (err) {
+      console.warn('[VideoPlayer] Pause error:', err?.message || err)
+    }
+  }, [])
 
   useEffect(() => {
     const loadConfig = async () => {
@@ -51,7 +111,6 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
 
         // Admin için selectedGroup kullan, normal kullanıcılar için userGroup
         const effectiveGroup = userType === 'Admin' && selectedGroup ? selectedGroup : userGroup
-        setActiveGroup(effectiveGroup)
 
         // Grup'a göre doğru config'i yükle (videolar)
         const cfg = await getSurveyConfig(effectiveGroup)
@@ -168,12 +227,13 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
       setIsPlaying(true)
       setChoiceMade(false)
 
-      // Video sahnesini doğrudan oynat
-      if (useDynamicVideos && dynamicVideos.length > savedStage && dynamicVideos[savedStage]) {
-        videoRef.current.src = dynamicVideos[savedStage].url
-        videoRef.current.play()
-        setShowMenu(true) // Seçim menüsünü göster
+      // Video sahnesini güvenli yükle
+      const targetSrc = getVideoSrc(savedStage)
+      if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
+        videoRef.current.src = targetSrc
+        videoRef.current.load()
       }
+      setShowMenu(true) // Seçim menüsünü göster
     }
   }
 
@@ -200,30 +260,52 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
     }
   }
 
-  const playVideo = useCallback((type) => {
-    if (!videoRef.current) return
+  const getVideoSrc = useCallback((typeOrIdx) => {
+    if (typeof typeOrIdx === 'number') {
+      const v = dynamicVideos[typeOrIdx]
+      return normalizeVideoUrl(v?.url, typeOrIdx)
+    }
 
     if (useDynamicVideos && dynamicVideos.length) {
-      // type is url when dynamic
-      videoRef.current.src = type || dynamicVideos[0]?.url || ''
-    } else {
-      const videoMap = {
-        intro: '/videos/video-sky.mp4',
-        cat: '/videos/video-cat.mp4',
-        dog: '/videos/video-dog.mp4',
-        cat2: '/videos/video-cat-2.mp4',
-        dog2: '/videos/video-dog-2.mp4',
+      if (typeof typeOrIdx === 'string' && (typeOrIdx.startsWith('http') || typeOrIdx.startsWith('/') || typeOrIdx.endsWith('.mp4'))) {
+        return normalizeVideoUrl(typeOrIdx, 0)
       }
-      videoRef.current.src = videoMap[type] || videoMap.intro
+      const found = dynamicVideos.find(v => v.label === typeOrIdx)
+      if (found) {
+        return normalizeVideoUrl(found.url, 0)
+      }
+      return normalizeVideoUrl(dynamicVideos[0]?.url, 0)
     }
-    videoRef.current.play()
+
+    const videoMap = {
+      intro: '/videos/video-sky.mp4',
+      cat: '/videos/video-cat.mp4',
+      dog: '/videos/video-dog.mp4',
+      cat2: '/videos/video-cat-2.mp4',
+      dog2: '/videos/video-dog-2.mp4',
+    }
+    return videoMap[typeOrIdx] || normalizeVideoUrl(typeOrIdx, 0)
   }, [dynamicVideos, useDynamicVideos])
 
+  const playVideo = useCallback((type) => {
+    if (!videoRef.current) return
+    const targetSrc = getVideoSrc(type)
+    if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
+      videoRef.current.src = targetSrc
+      videoRef.current.load()
+    }
+    safePlay()
+  }, [getVideoSrc, safePlay])
+
   const playVideoByIndex = useCallback((idx) => {
-    if (!videoRef.current || !dynamicVideos[idx]) return
-    videoRef.current.src = dynamicVideos[idx].url
-    videoRef.current.play()
-  }, [dynamicVideos])
+    if (!videoRef.current) return
+    const targetSrc = getVideoSrc(idx)
+    if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
+      videoRef.current.src = targetSrc
+      videoRef.current.load()
+    }
+    safePlay()
+  }, [getVideoSrc, safePlay])
 
   const makeChoice = useCallback(async (choice) => {
     const newStage = currentStage + 1
@@ -359,41 +441,67 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
       video.removeEventListener('loadedmetadata', handleLoadedMetadata)
       video.removeEventListener('ended', handleEnded)
     }
-  }, [currentStage, showMenu, isPlaying, videoStages, useDynamicVideos, playVideoByIndex, surveyConfig, dynamicVideos])
+  }, [currentStage, showMenu, isPlaying, videoStages, useDynamicVideos, playVideoByIndex, surveyConfig, dynamicVideos, choiceMade])
 
-  // Menü gösterildiğinde videoyu pause et
+  // Menü gösterildiğinde videoyu güvenli pause et
   useEffect(() => {
-    if (videoRef.current) {
-      if (showMenu) {
-        videoRef.current.pause()
-      }
+    if (videoRef.current && showMenu) {
+      safePause()
     }
-  }, [showMenu])
+  }, [showMenu, safePause])
 
-  // Space tuşu ile pause/play, M tuşu ile mute (sadece video gösteriliyorken)
+  // Keyboard navigation: Space, M, F, 1/2 for choices
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Anket gösteriliyorsa tuş kombinasyonlarını devre dışı bırak
-      if (showSurvey) return
+      // Anket veya diyaloglar açıkken devre dışı bırak
+      if (showSurvey || showRestartDialog || showResumeDialog) return
 
+      // Seçim menüsü açıkken 1 ve 2 tuşlarıyla seçim yapabilme
+      if (showMenu) {
+        if (e.key === '1') {
+          e.preventDefault()
+          if (useDynamicVideos && dynamicVideos[currentStage]) {
+            const choice1 = dynamicVideos[currentStage]?.nextVideo1 || 'next'
+            makeChoice(choice1)
+          } else {
+            makeChoice('Kedi')
+          }
+          return
+        }
+        if (e.key === '2') {
+          e.preventDefault()
+          if (useDynamicVideos && dynamicVideos[currentStage]) {
+            const choice2 = dynamicVideos[currentStage]?.nextVideo2
+            if (choice2) makeChoice(choice2)
+          } else {
+            makeChoice('Köpek')
+          }
+          return
+        }
+      }
+
+      // Video oynatılırken kontroller
       if (videoRef.current && isPlaying) {
         if (e.code === 'Space') {
           e.preventDefault()
           if (videoRef.current.paused) {
-            videoRef.current.play()
+            safePlay()
           } else {
-            videoRef.current.pause()
+            safePause()
           }
         } else if (e.key === 'm' || e.key === 'M') {
           e.preventDefault()
           videoRef.current.muted = !videoRef.current.muted
+        } else if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault()
+          toggleFullscreen()
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPlaying, showSurvey])
+  }, [isPlaying, showSurvey, showMenu, showRestartDialog, showResumeDialog, useDynamicVideos, dynamicVideos, currentStage, makeChoice, safePlay, safePause])
 
   // Fullscreen change sync
   useEffect(() => {
@@ -442,7 +550,7 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
           dogCount,
           finalResult,
           status: 'completed',
-        }).catch(err => { /* Error saving completed survey */ })
+        }).catch(() => { /* Error saving completed survey */ })
       }
     } else {
       // Bir sonraki anket sayfasına geç
@@ -468,81 +576,78 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
   return (
     <div className="flex flex-col gap-4 w-full max-w-5xl">
       {/* Top App Bar */}
-      <div className={`flex justify-between items-center px-4 py-3 rounded-lg ${isDark ? 'bg-black/30' : 'bg-gray-100/50'}`}>
+      <div className="flex justify-between items-center px-4 py-3 rounded-xl bg-surface border border-surface-border shadow-subtle transition-colors">
         <div className="flex items-center gap-3">
           <button
             onClick={handleBackToDashboard}
-            className="p-2 hover:bg-black/10 dark:hover:bg-white/10 rounded-full transition"
+            className="p-2 hover:bg-surface-subtle text-on-surface-variant hover:text-on-surface rounded-lg border border-surface-border transition flex items-center justify-center"
             title="Geri Dön"
           >
-            <span className="material-symbols-rounded text-xl">arrow_back</span>
+            <span className="material-symbols-rounded text-lg">arrow_back</span>
           </button>
           {userData?.fullName && (
             <div>
-              <div className="font-medium text-sm">{userData.fullName}</div>
-              <div className="text-xs opacity-75">{userData.email}</div>
+              <div className="font-semibold text-xs text-on-surface">{userData.fullName}</div>
+              <div className="text-[11px] font-mono text-on-surface-variant">{userData.email}</div>
             </div>
           )}
-
         </div>
 
         <div className="flex items-center gap-3">
           {/* Grup Bilgisi - Normal Kullanıcılar için */}
           {userData?.group !== 'Admin' && userData?.group && (
-            <div className={`px-3 py-1.5 rounded-full text-sm flex items-center gap-2 backdrop-blur-sm font-medium ${userData.group === 'Kontrol' ? 'bg-blue-600/80 text-white' :
-              userData.group === 'Deney' ? 'bg-green-600/80 text-white' : 'bg-gray-500/80 text-white'
-              }`}>
-              <span className="material-symbols-rounded text-base">
-                {userData.group === 'Kontrol' ? 'science' : 'biotech'}
-              </span>
-              <span>{userData.group} Grubu</span>
+            <div className="px-3 py-1 rounded-md text-xs font-mono font-medium flex items-center gap-2 bg-surface-subtle border border-surface-border text-on-surface">
+              <span className="w-2 h-2 rounded-full bg-brand animate-pulse"></span>
+              <span>{userData.group} Kohortu</span>
             </div>
           )}
-
-          {/* fullscreen button is shown inside the player container */}
         </div>
-
       </div>
 
       {/* Admin Anket Bilgi Paneli */}
       {userData?.group === 'Admin' && selectedGroup && (
-        <div className={`p-4 rounded-lg border-2 flex items-start gap-4 backdrop-blur-sm ${selectedGroup === 'Kontrol' ? 'bg-blue-600/20 border-blue-400/60 text-blue-900 dark:text-blue-100' :
-          selectedGroup === 'Deney' ? 'bg-green-600/20 border-green-400/60 text-green-900 dark:text-green-100' :
-            'bg-gray-600/20 border-gray-400/60 text-gray-900 dark:text-gray-100'
-          }`}>
-          <span className="material-symbols-rounded text-2xl flex-shrink-0 mt-1">
-            {selectedGroup === 'Kontrol' ? 'science' : 'biotech'}
-          </span>
+        <div className="p-4 rounded-xl border border-surface-border bg-surface shadow-subtle flex items-start gap-4 transition-colors">
+          <div className="w-10 h-10 rounded-lg bg-surface-subtle border border-surface-border flex items-center justify-center text-brand flex-shrink-0">
+            <span className="material-symbols-rounded text-xl">
+              {selectedGroup === 'Kontrol' ? 'science' : 'biotech'}
+            </span>
+          </div>
           <div className="flex-1">
-            <h3 className="font-semibold text-lg mb-1">
-              {selectedGroup === 'Kontrol' ? '🔬 Kontrol Grubu' : selectedGroup === 'Deney' ? '🧬 Deney Grubu' : selectedGroup}
-            </h3>
-            <p className="text-sm opacity-90 mb-2">
-              {selectedGroup} grubu için anketleri test ediyorsunuz
+            <div className="flex items-center justify-between mb-1">
+              <h3 className="font-semibold text-xs uppercase font-mono tracking-wider text-on-surface">
+                {selectedGroup} Kohortu Önizlemesi
+              </h3>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-brand-subtle text-brand font-semibold">
+                Test Modu
+              </span>
+            </div>
+            <p className="text-xs text-on-surface-variant mb-3 font-sans">
+              Şu an {selectedGroup} grubu katılımcılarının karşılaşacağı video akışı ve anket soruları test edilmektedir.
             </p>
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="flex items-center gap-1">
-                <span className="material-symbols-rounded text-base">videocam</span>
-                <span><strong>{dynamicVideos.length}</strong> Video</span>
+            <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+              <div className="flex items-center gap-2 text-on-surface-variant">
+                <span className="material-symbols-rounded text-base text-brand">smart_display</span>
+                <span><strong>{dynamicVideos.length}</strong> Aşamalı Video</span>
               </div>
-              <div className="flex items-center gap-1">
-                <span className="material-symbols-rounded text-base">help</span>
-                <span><strong>{surveyConfig?.questions?.length || 0}</strong> Ortak Soru</span>
+              <div className="flex items-center gap-2 text-on-surface-variant">
+                <span className="material-symbols-rounded text-base text-brand">quiz</span>
+                <span><strong>{surveyConfig?.questions?.length || 0}</strong> Değerlendirme Sorusu</span>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      <div ref={containerRef} className="relative w-full max-w-5xl aspect-video bg-black rounded-md3-large overflow-hidden shadow-2xl">
+      {/* Video Container */}
+      <div ref={containerRef} className="relative w-full aspect-video bg-black rounded-xl overflow-hidden border border-surface-border shadow-md group">
         {/* Progress Badge */}
-        <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
-          <div className="bg-black/60 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-sm flex items-center gap-2">
-            <span className="material-symbols-rounded text-base">timelapse</span>
+        <div className="absolute top-4 left-4 z-20 flex flex-col gap-2 pointer-events-none">
+          <div className="bg-black/75 text-white border border-white/10 px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-brand"></span>
             <span>
-              {currentStage === 0 && 'Giriş'}
-              {currentStage > 0 && currentStage <= videoStages && `Video Aşama: ${currentStage} / ${videoStages}`}
-              {currentStage > videoStages && currentStage < TOTAL_STAGES && `Anket Aşama: ${currentStage - videoStages} / ${surveyStageCount}`}
+              {currentStage === 0 && 'Giriş Sahnesi'}
+              {currentStage > 0 && currentStage <= videoStages && `Video: ${currentStage} / ${videoStages}`}
+              {currentStage > videoStages && currentStage < TOTAL_STAGES && `Anket: ${currentStage - videoStages} / ${surveyStageCount}`}
               {currentStage === TOTAL_STAGES && 'Tamamlandı'}
             </span>
           </div>
@@ -552,8 +657,9 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
         <div className="absolute top-4 right-4 z-20">
           <button
             onClick={toggleFullscreen}
-            className="p-2 bg-black/40 hover:bg-black/30 text-white rounded-full transition"
-            title="Tam ekran">
+            className="p-2 bg-black/60 hover:bg-black/80 text-white/90 hover:text-white rounded-lg border border-white/10 transition"
+            title={isFullscreen ? 'Tam Ekrandan Çık (F)' : 'Tam Ekran (F)'}
+          >
             <span className="material-symbols-rounded text-xl">{isFullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
           </button>
         </div>
@@ -564,54 +670,74 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
           className="w-full h-full object-cover"
           playsInline
           preload="metadata"
+          onError={(e) => {
+            console.warn('[VideoPlayer] Video kaynağı yüklenemedi, fallback devreye alınıyor:', e)
+            const video = videoRef.current
+            if (video) {
+              const fallback = normalizeVideoUrl('', currentStage)
+              if (!video.src.endsWith(fallback)) {
+                video.src = fallback
+                video.load()
+                safePlay()
+              }
+            }
+          }}
         />
 
         {/* Progress Bar */}
         {isPlaying && videoDuration > 0 && (
-          <div className="absolute bottom-0 left-0 w-full h-1 bg-black/40 z-10">
+          <div className="absolute bottom-0 left-0 w-full h-1 bg-black/50 z-10">
             <div
-              className="h-full bg-primary-light transition-all duration-100"
+              className="h-full bg-brand transition-all duration-150"
               style={{ width: `${(videoCurrentTime / videoDuration) * 100}%` }}
             />
           </div>
         )}
 
-        {/* Start Button */}
-        {!isPlaying && !showRestartDialog && (
-          <div className="absolute inset-0 bg-black/40 flex items-center justify-center cursor-pointer" onClick={handleStart}>
-            <div className="w-20 h-20 bg-primary-light rounded-full flex items-center justify-center hover:scale-110 transition-transform">
-              <span className="material-symbols-rounded text-5xl text-primary-dark">play_arrow</span>
+        {/* Start Button Overlay */}
+        {!isPlaying && !showRestartDialog && !showResumeDialog && (
+          <div 
+            className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center cursor-pointer z-30 transition"
+            onClick={handleStart}
+          >
+            <div className="w-16 h-16 bg-brand text-white rounded-full flex items-center justify-center hover:scale-105 shadow-md transition-transform">
+              <span className="material-symbols-rounded text-4xl translate-x-0.5">play_arrow</span>
             </div>
+            <span className="mt-3 text-xs text-white/90 bg-black/70 px-3 py-1 rounded-md border border-white/10">
+              Başlatmak için tıklayın veya [Space]
+            </span>
           </div>
         )}
 
-        {/* Menu Overlay */}
+        {/* Decision Menu Overlay */}
         {showMenu && !showFinal && (
-          <div className="absolute inset-0 bg-black/5 backdrop-blur-sm flex flex-col items-center justify-end z-30 text-white">
-            <h3 className="text-xl font-medium mb-2 px-4 text-center">
-              {dynamicVideos[currentStage]?.generalQuestion || `[Boş - Video: ${dynamicVideos[currentStage]?.label}]`}
-            </h3>
-            <h4 className="text-lg text-gray-300 mb-8">
-              {dynamicVideos[currentStage]?.question1 && dynamicVideos[currentStage]?.question2
-                ? `"${dynamicVideos[currentStage].question1}" veya "${dynamicVideos[currentStage].question2}"`
-                : dynamicVideos[currentStage]?.question1
-                  ? `"${dynamicVideos[currentStage].question1}"`
-                  : 'Lütfen bir seçenek belirleyin:'
-              }
-            </h4>
+          <div className="absolute inset-0 bg-black/85 flex flex-col items-center justify-center p-6 z-30 text-white animate-fade-in">
+            <div className="max-w-xl text-center mb-6">
+              <span className="inline-block text-xs font-semibold uppercase tracking-wider text-brand bg-brand-light px-2.5 py-1 rounded-md mb-2">
+                Karar Noktası
+              </span>
+              <h3 className="text-xl sm:text-2xl font-bold tracking-tight mb-1 text-white">
+                {dynamicVideos[currentStage]?.generalQuestion || 'Tercihinizi belirleyin'}
+              </h3>
+              <p className="text-xs sm:text-sm text-gray-300">
+                {dynamicVideos[currentStage]?.question1 && dynamicVideos[currentStage]?.question2
+                  ? 'Seçiminizi yaparak videoyu yönlendirin:'
+                  : 'Devam etmek için seçiminizi yapın:'
+                }
+              </p>
+            </div>
 
-            <div className="flex gap-6 flex-wrap justify-center">
+            <div className="flex gap-4 flex-wrap justify-center w-full max-w-md">
               {useDynamicVideos && currentStage < dynamicVideos.length && dynamicVideos[currentStage]?.question1 ? (
-                // Dinamik butonlar - sonraki video sorusu seçenekleri
+                // Dinamik seçenek butonları
                 <>
                   {(() => {
                     const q1 = dynamicVideos[currentStage]?.question1 || ''
                     const q2 = dynamicVideos[currentStage]?.question2 || ''
 
-                    // Sorunun içeriğine göre ikon seç
                     const getIcon = (text) => {
                       const lower = text.toLowerCase()
-                      if (lower.includes('kedi')) return 'pets'
+                      if (lower.includes('kedi') || lower.includes('cat')) return 'pets'
                       if (lower.includes('köpek') || lower.includes('kopek') || lower.includes('dog')) return 'sound_detection_dog_barking'
                       return 'check_circle'
                     }
@@ -620,18 +746,28 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
                       <>
                         <button
                           onClick={() => makeChoice(dynamicVideos[currentStage]?.nextVideo1 || 'next')}
-                          className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-6 py-3 rounded-md3-large flex flex-col items-center gap-2 transition-transform hover:scale-105"
+                          className="relative flex-1 min-w-[140px] p-4 rounded-xl bg-surface border border-white/20 hover:border-brand transition flex flex-col items-center gap-2 text-white group"
                         >
-                          <span className="material-symbols-rounded text-3xl">{getIcon(q1)}</span>
-                          <span className="text-base font-medium">{q1}</span>
+                          <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 border border-white/20 text-[10px] text-white/80">
+                            1
+                          </span>
+                          <span className="material-symbols-rounded text-2xl text-brand">
+                            {getIcon(q1)}
+                          </span>
+                          <span className="text-sm font-semibold text-center">{q1}</span>
                         </button>
                         {q2 && (
                           <button
                             onClick={() => makeChoice(dynamicVideos[currentStage]?.nextVideo2 || 'next')}
-                            className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-6 py-3 rounded-md3-large flex flex-col items-center gap-2 transition-transform hover:scale-105"
+                            className="relative flex-1 min-w-[140px] p-4 rounded-xl bg-surface border border-white/20 hover:border-brand transition flex flex-col items-center gap-2 text-white group"
                           >
-                            <span className="material-symbols-rounded text-3xl">{getIcon(q2)}</span>
-                            <span className="text-base font-medium">{q2}</span>
+                            <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 border border-white/20 text-[10px] text-white/80">
+                              2
+                            </span>
+                            <span className="material-symbols-rounded text-2xl text-brand">
+                              {getIcon(q2)}
+                            </span>
+                            <span className="text-sm font-semibold text-center">{q2}</span>
                           </button>
                         )}
                       </>
@@ -639,50 +775,62 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
                   })()}
                 </>
               ) : (
-                // Statik butonlar (intro ve eski format)
+                // Standart Seçenek Butonları
                 <>
                   <button
                     onClick={() => makeChoice('Kedi')}
-                    className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                    className="relative flex-1 min-w-[140px] p-5 rounded-xl bg-surface border border-white/20 hover:border-brand transition flex flex-col items-center gap-2 text-white group"
                   >
-                    <span className="material-symbols-rounded text-5xl">pets</span>
-                    <span className="text-lg font-medium">Kedi</span>
+                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 border border-white/20 text-[10px] text-white/80">
+                      1
+                    </span>
+                    <span className="material-symbols-rounded text-3xl text-brand">pets</span>
+                    <span className="text-sm font-semibold">Kedi</span>
                   </button>
                   <button
                     onClick={() => makeChoice('Köpek')}
-                    className="bg-primary-container text-on-primary-container dark:bg-primary-dark/40 dark:text-primary-light hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
+                    className="relative flex-1 min-w-[140px] p-5 rounded-xl bg-surface border border-white/20 hover:border-brand transition flex flex-col items-center gap-2 text-white group"
                   >
-                    <span className="material-symbols-rounded text-5xl">sound_detection_dog_barking</span>
-                    <span className="text-lg font-medium">Köpek</span>
+                    <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/50 border border-white/20 text-[10px] text-white/80">
+                      2
+                    </span>
+                    <span className="material-symbols-rounded text-3xl text-brand">sound_detection_dog_barking</span>
+                    <span className="text-sm font-semibold">Köpek</span>
                   </button>
                 </>
               )}
-              {currentStage === videoStages && !showFinal && (
-                <button
-                  onClick={() => {
-                    setShowFinal(true)
-                    setShowMenu(false)
-                  }}
-                  className="bg-primary hover:bg-opacity-80 px-8 py-6 rounded-md3-large flex flex-col items-center gap-3 transition-transform hover:scale-105"
-                >
-                  <span className="material-symbols-rounded text-5xl">assignment</span>
-                  <span className="text-lg font-medium">Ankete Geç</span>
-                </button>
-              )}
             </div>
+
+            {currentStage === videoStages && !showFinal && (
+              <button
+                onClick={() => {
+                  setShowFinal(true)
+                  setShowMenu(false)
+                }}
+                className="mt-5 px-6 py-2.5 bg-brand text-white hover:bg-brand-hover rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center gap-2 shadow-sm transition"
+              >
+                <span className="material-symbols-rounded text-base">assignment</span>
+                <span>Ankete Geç</span>
+              </button>
+            )}
           </div>
         )}
 
-        {/* Final Result */}
+        {/* Final Result Overlay */}
         {showFinal && finalResult && (
-          <div className="absolute inset-0 bg-black/5 backdrop-blur-sm flex flex-col items-center justify-center z-30 text-white">
-            <h3 className="text-3xl font-medium mb-2">
-              {surveyCompleted ? 'Teşekkürler!' : 'Deney Tamamlandı!'}
+          <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-6 z-30 text-white animate-fade-in text-center">
+            <div className="w-12 h-12 rounded-xl bg-brand text-white flex items-center justify-center mb-3">
+              <span className="material-symbols-rounded text-2xl">verified</span>
+            </div>
+            <h3 className="text-2xl font-bold mb-2">
+              {surveyCompleted ? 'Deney Tamamlandı' : 'Video Aşaması Tamamlandı'}
             </h3>
-            <h4 className="text-xl text-gray-300 mb-4">
-              {surveyCompleted ? 'Anket başarıyla kaydedildi.' : 'Sonuçlarınız analiz edildi.'}
-            </h4>
-            {/* <div className="text-4xl font-bold text-primary-light mb-8">{finalResult}</div> */}
+            <p className="text-xs sm:text-sm text-gray-300 max-w-sm mb-5">
+              {surveyCompleted 
+                ? 'Katılımınız için teşekkür ederiz. Yanıtlarınız kaydedildi.' 
+                : 'Seçimleriniz kaydedildi. Şimdi değerlendirme anketini doldurabilirsiniz.'
+              }
+            </p>
             {!surveyCompleted && (
               <button
                 onClick={() => {
@@ -690,10 +838,10 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
                   setShowSurvey(true)
                   setCurrentStage(videoStages)
                 }}
-                className="flex items-center gap-2 px-6 py-3 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+                className="flex items-center gap-2 px-5 py-2.5 bg-brand text-white hover:bg-brand-hover rounded-lg text-xs font-semibold uppercase tracking-wider shadow-sm transition"
               >
-                <span className="material-symbols-rounded">assignment</span>
-                <span>Anketi Doldur</span>
+                <span className="material-symbols-rounded text-base">assignment</span>
+                <span>Değerlendirme Anketine Başla</span>
               </button>
             )}
           </div>
@@ -701,42 +849,22 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
 
         {/* Restart Dialog */}
         {showRestartDialog && (
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-40">
-            <div className="bg-surface-container p-8 rounded-md3-xl max-w-md mx-4 text-white">
-              <div className="text-center mb-4">
-                <span className="material-symbols-rounded text-4xl text-primary-light">history</span>
-              </div>
-              <h3 className="text-2xl font-medium mb-3 text-center">Tekrar Başlat?</h3>
-              <p className="text-gray-300 mb-6 text-center">
-                Bu deneyi daha önce tamamladınız. Yeniden başlamak mevcut sonuçlarınızı sıfırlayacaktır.
-                <br /><br />
-                Devam etmek istiyor musunuz?
+          <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in">
+            <div className="bg-surface border border-surface-border p-6 rounded-xl max-w-sm w-full shadow-lg text-on-surface">
+              <h3 className="text-lg font-bold mb-2">Oturumu Baştan Başlat?</h3>
+              <p className="text-xs text-on-surface-variant mb-5 leading-relaxed">
+                Bu deneyi daha önce tamamladınız. Yeniden başlamak mevcut seçimlerinizi sıfırlayacaktır.
               </p>
-              <div className="flex gap-3 justify-center">
+              <div className="flex gap-2 justify-end">
                 <button
                   onClick={() => setShowRestartDialog(false)}
-                  className="px-4 py-2 hover:bg-white/10 rounded-full transition"
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-on-surface-variant hover:bg-surface-subtle transition"
                 >
                   İptal
                 </button>
                 <button
-                  onClick={() => {
-                    // Kullanıcı yeniden başladığında anketi direkt aç
-                    const existingResult = userData?.videoProgress?.finalResult || userData?.choice || finalResult
-                    setShowRestartDialog(false)
-                    setShowMenu(false)
-                    setShowFinal(false)
-                    setFinalResult(existingResult)
-                    setCurrentStage(videoStages + 1)
-                    setShowSurvey(true)
-                  }}
-                  className="px-4 py-2 bg-primary text-white rounded-full hover:bg-opacity-90 transition"
-                >
-                  Ankete Geç
-                </button>
-                <button
                   onClick={confirmRestart}
-                  className="px-4 py-2 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-brand text-white hover:bg-brand-hover transition shadow-sm"
                 >
                   Yeniden Başla
                 </button>
@@ -747,27 +875,22 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
 
         {/* Resume Dialog */}
         {showResumeDialog && (
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-40">
-            <div className="bg-surface-container p-8 rounded-md3-xl max-w-md mx-4 text-white">
-              <div className="text-center mb-4">
-                <span className="material-symbols-rounded text-4xl text-primary-light">play_circle</span>
-              </div>
-              <h3 className="text-2xl font-medium mb-3 text-center">Video Eksik</h3>
-              <p className="text-gray-300 mb-6 text-center">
-                Önceki oturumda {userData?.videoProgress?.currentStage || 0} / {videoStages} aşamayı tamamladınız.
-                <br /><br />
-                Kaldığınız yerden devam etmek mi yoksa baştan başlamak mı istiyorsunuz?
+          <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in">
+            <div className="bg-surface border border-surface-border p-6 rounded-xl max-w-sm w-full shadow-lg text-on-surface">
+              <h3 className="text-lg font-bold mb-2">Kaldığınız Yerden Devam</h3>
+              <p className="text-xs text-on-surface-variant mb-5 leading-relaxed">
+                Önceki oturumunuzda <strong>{userData?.videoProgress?.currentStage || 0} / {videoStages}</strong> aşamadasınız. Devam etmek mi yoksa baştan başlamak mı istersiniz?
               </p>
-              <div className="flex gap-3 justify-center">
+              <div className="flex gap-2 justify-end">
                 <button
                   onClick={handleRestartFromProgress}
-                  className="px-4 py-2 hover:bg-white/10 rounded-full transition"
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-on-surface-variant hover:bg-surface-subtle transition"
                 >
                   Baştan Başla
                 </button>
                 <button
                   onClick={handleResumeFromProgress}
-                  className="px-4 py-2 bg-primary-light text-primary-dark rounded-full hover:bg-opacity-90 transition"
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-brand text-white hover:bg-brand-hover transition shadow-sm"
                 >
                   Devam Et
                 </button>
@@ -778,8 +901,8 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
 
         {/* Survey Overlay */}
         {showSurvey && currentStage >= videoStages && (
-          <div className="absolute inset-0 bg-white overflow-y-auto z-50">
-            <div className="min-h-full flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-canvas overflow-y-auto z-50 p-4 sm:p-6 animate-fade-in">
+            <div className="max-w-2xl mx-auto py-4">
               <SurveyForm
                 currentStage={currentStage}
                 videoStages={videoStages}
@@ -793,6 +916,30 @@ const VideoPlayer = ({ toggleTheme, isDark, selectedGroup }) => {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Footer Keyboard Hints */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-on-surface-variant pt-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-surface-border text-[11px] font-mono">Space</kbd>
+            Oynat / Duraklat
+          </span>
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-surface-border text-[11px] font-mono">M</kbd>
+            Sessiz
+          </span>
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-surface-border text-[11px] font-mono">F</kbd>
+            Tam Ekran
+          </span>
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-surface-border text-[11px] font-mono">1</kbd>
+            <kbd className="px-1.5 py-0.5 rounded bg-surface border border-surface-border text-[11px] font-mono">2</kbd>
+            Seçenekler
+          </span>
+        </div>
+        <span className="text-[11px]">İnteraktif Video Araştırma Protokolü</span>
       </div>
     </div>
   )

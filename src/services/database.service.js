@@ -146,10 +146,7 @@ export const getLastRegisteredGroup = async (category) => {
     if (snapshot.empty) return null;
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data();
-      // if (data?.group === 'Kontrol' || data?.group === 'Deney') {
-      //   return data.group;
-      // }
-      if (data?.group === 'Kontrol' || data?.group === 'Deney') {
+      if ((!category || data?.category === category) && (data?.group === 'Kontrol' || data?.group === 'Deney')) {
         return data.group;
       }
     }
@@ -165,7 +162,6 @@ export const deleteTestUsers = async () => {
     const snapshot = await getDocs(usersQuery)
 
     let deletedCount = 0
-    let deletedFromAuthCount = 0
 
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data()

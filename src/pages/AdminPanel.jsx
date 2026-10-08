@@ -229,37 +229,47 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   }
 
   if (userData?.group !== 'Admin') {
-    return <div className="p-6">Erişim Reddedildi</div>
+    return (
+      <div className="min-h-screen bg-canvas text-on-surface flex items-center justify-center p-6 font-mono text-xs">
+        <div className="p-6 rounded-lg bg-surface border border-surface-border text-center space-y-3">
+          <span className="material-symbols-rounded text-3xl text-error">lock</span>
+          <p className="font-semibold text-sm">Erişim Yetkisi Bulunmuyor</p>
+          <p className="text-on-surface-variant">Bu alana yalnızca yetkili araştırmacılar erişebilir.</p>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface dark:text-white flex flex-col">
-      <nav className={`w-full px-6 py-4 flex justify-between items-center border-b border-outline/40 ${isDark ? 'bg-black/40' : 'bg-gray-100'}`}>
-        <div className="flex items-center gap-4">
+    <div className="min-h-screen bg-canvas text-on-surface flex flex-col transition-colors">
+      <nav className="w-full px-6 py-3.5 flex justify-between items-center border-b border-surface-border bg-surface/90 backdrop-blur-md">
+        <div className="flex items-center gap-3">
           <button
             onClick={toggleTheme}
-            className={`p-2 rounded-full transition ${isDark
-              ? 'bg-primary-dark/30 text-primary-light'
-              : 'bg-primary/20 text-primary'
-              }`}
+            className="p-2 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-subtle border border-surface-border transition"
+            title={isDark ? 'Açık Mod' : 'Koyu Mod'}
           >
-            <span className="material-symbols-rounded">
+            <span className="material-symbols-rounded text-lg">
               {isDark ? 'light_mode' : 'dark_mode'}
             </span>
           </button>
-          <h1 className="text-xl font-bold text-primary dark:text-primary-light">Admin Panel</h1>
+          <div>
+            <span className="text-[10px] uppercase tracking-widest text-on-surface-variant font-mono">Araştırma Kontrolü</span>
+            <h1 className="text-sm font-semibold tracking-tight text-on-surface">Yönetim & Konfigürasyon</h1>
+          </div>
         </div>
-        <div className="flex items-center gap-6">
-          <div className="text-right">
-            <div className="text-sm font-medium">{userData?.fullName || 'Admin'}</div>
-            <div className="text-xs text-on-surface-variant">{userData?.email}</div>
+
+        <div className="flex items-center gap-4">
+          <div className="hidden sm:block text-right">
+            <div className="text-xs font-semibold text-on-surface">{userData?.fullName || 'Yönetici'}</div>
+            <div className="text-[11px] font-mono text-on-surface-variant">{userData?.email}</div>
           </div>
           <button
             onClick={() => logoutUser().then(() => navigate('/login'))}
-            className="px-4 py-2 bg-error text-white rounded hover:bg-opacity-90 transition flex items-center gap-2"
+            className="px-3 py-1.5 text-xs font-medium rounded-md border border-surface-border hover:bg-error/10 hover:text-error hover:border-error/30 transition flex items-center gap-1.5"
           >
             <span className="material-symbols-rounded text-base">logout</span>
-            Çıkış Yap
+            <span>Çıkış</span>
           </button>
         </div>
       </nav>

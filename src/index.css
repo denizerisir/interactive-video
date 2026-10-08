@@ -3,34 +3,67 @@
 @tailwind utilities;
 
 :root {
-  --md-sys-color-primary: #0078D4;
-  --md-sys-color-on-primary: #FFFFFF;
-  --md-sys-color-primary-container: #E3F2FD;
-  --md-sys-color-on-primary-container: #001F3F;
-  --md-sys-color-surface: #FFFBFE;
-  --md-sys-color-surface-container: #F7F2FA;
-  --md-sys-color-on-surface: #1C1B1F;
-  --md-sys-color-on-surface-variant: #49454F;
-  --md-sys-color-outline: #79747E;
-  --md-sys-color-error: #B3261E;
-  --md-sys-color-on-error: #FFFFFF;
-  --progress-bar-color: #0078D4;
+  /* Light Theme - Clean, Professional Surface */
+  --bg-canvas: #F0F2F5;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F7F8FA;
+  --bg-surface-elevated: #FFFFFF;
+
+  /* Typography */
+  --text-primary: #1C1E21;
+  --text-secondary: #65676B;
+  --text-muted: #8A8D91;
+
+  /* Crisp Borders */
+  --border-subtle: #E4E6EB;
+  --border-strong: #CED0D4;
+
+  /* Facebook Blue Palette */
+  --brand-primary: #1877F2;
+  --brand-hover: #166FE5;
+  --brand-dark: #0E5AC0;
+  --brand-light: #E7F3FF;
+  --brand-subtle: #E7F3FF;
+
+  --brand-secondary: #4B4C4F;
+  --brand-secondary-light: #65676B;
+  --brand-secondary-dark: #1C1E21;
+
+  /* Status */
+  --error-subtle: #FDE8E8;
+  --progress-bar-color: #1877F2;
 }
 
 .dark {
-  --md-sys-color-primary: #90CAF9;
-  --md-sys-color-on-primary: #001F3F;
-  --md-sys-color-primary-container: #004A87;
-  --md-sys-color-on-primary-container: #E3F2FD;
-  --md-sys-color-surface: #121212;
-  --md-sys-color-surface-container: #1E1E1E;
-  --md-sys-color-surface-container-high: #2A2A2A;
-  --md-sys-color-on-surface: #E8E1EB;
-  --md-sys-color-on-surface-variant: #CAC4D0;
-  --md-sys-color-outline: #938F99;
-  --md-sys-color-error: #F2B8B5;
-  --md-sys-color-on-error: #601410;
-  --progress-bar-color: #90CAF9;
+  /* Dark Theme - Real Pro Console (No Fake Neon Blobs) */
+  --bg-canvas: #18191A;
+  --bg-surface: #242526;
+  --bg-surface-subtle: #3A3B3C;
+  --bg-surface-elevated: #3A3B3C;
+
+  /* Typography */
+  --text-primary: #E4E6EB;
+  --text-secondary: #B0B3B8;
+  --text-muted: #8A8D91;
+
+  /* Crisp Borders */
+  --border-subtle: #393A3B;
+  --border-strong: #4E4F50;
+
+  /* Facebook Blue in Dark Mode */
+  --brand-primary: #1877F2;
+  --brand-hover: #2D88FF;
+  --brand-dark: #166FE5;
+  --brand-light: rgba(24, 119, 242, 0.2);
+  --brand-subtle: rgba(24, 119, 242, 0.15);
+
+  --brand-secondary: #B0B3B8;
+  --brand-secondary-light: #E4E6EB;
+  --brand-secondary-dark: #8A8D91;
+
+  /* Status */
+  --error-subtle: rgba(239, 68, 68, 0.2);
+  --progress-bar-color: #1877F2;
 }
 
 * {
@@ -40,40 +73,33 @@
 }
 
 body {
-  font-family: 'Roboto', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
 }
 
-@layer utilities {
-  .material-symbols-rounded {
-    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-  }
+/* Material Symbols alignment and weight */
+.material-symbols-rounded {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  vertical-align: middle;
+  line-height: 1;
+}
 
-  /* Scrollbar styling - Light mode */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
+/* Form input focus styles */
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px var(--brand-light);
+}
 
-  ::-webkit-scrollbar-track {
-    background: var(--md-sys-color-surface-container);
-    border-radius: 4px;
-  }
+/* Button transitions */
+button {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease;
+}
 
-  ::-webkit-scrollbar-thumb {
-    background: var(--md-sys-color-outline);
-    border-radius: 4px;
-    border: 2px solid var(--md-sys-color-surface-container);
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--md-sys-color-on-surface-variant);
-  }
-
-  /* Firefox scrollbar */
-  * {
-    scrollbar-color: var(--md-sys-color-outline) var(--md-sys-color-surface-container);
-    scrollbar-width: thin;
-  }
+button:active {
+  transform: scale(0.99);
 }

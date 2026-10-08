@@ -11,7 +11,6 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const [age, setAge] = useState('')
   const [education, setEducation] = useState('')
   const [income, setIncome] = useState('')
-  const [group, setGroup] = useState('Kontrol')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [welcomeMessage, setWelcomeMessage] = useState(null)
@@ -25,20 +24,18 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         if (message?.title) {
           document.title = message.title
         } else {
-          document.title = 'İnteraktif Video'
+          document.title = 'İnteraktif Video Araştırması'
         }
-      } catch (error) {
-        document.title = 'İnteraktif Video'
+      } catch {
+        document.title = 'İnteraktif Video Araştırması'
       }
     }
     loadWelcomeMessage()
   }, [])
 
-  // Ad/Soyaddan otomatik email oluştur
   const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
     const highEducation = ['Lisans', 'Yüksek Lisans', 'Doktora'].includes(educationLevel)
     const highIncome = ['60000-90000', '90000+'].includes(incomeLevel)
-
     return (highEducation && highIncome) ? 'AB' : 'C1'
   }
 
@@ -52,7 +49,6 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
   const handleFullNameChange = (e) => {
     setFullName(e.target.value)
-    // E-posta boş veya otomatik oluşturulmuşsa güncelle
     if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
       setEmail(generateEmailFromName(e.target.value, education, income))
     }
@@ -60,7 +56,6 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
   const handleEducationChange = (e) => {
     setEducation(e.target.value)
-    // E-posta otomatik güncelle
     if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
       setEmail(generateEmailFromName(fullName, e.target.value, income))
     }
@@ -68,7 +63,6 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
   const handleIncomeChange = (e) => {
     setIncome(e.target.value)
-    // E-posta otomatik güncelle
     if (!email || email.startsWith('ab_') || email.startsWith('c1_')) {
       setEmail(generateEmailFromName(fullName, education, e.target.value))
     }
@@ -79,50 +73,47 @@ const LoginPage = ({ toggleTheme, isDark }) => {
     setError('')
     setLoading(true)
 
-    // Validation
     if (!email.trim()) {
-      setError('E-posta adresinizi girin')
+      setError('Lütfen e-posta adresinizi girin.')
       setLoading(false)
       return
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (email.trim() && !emailRegex.test(email)) {
-      setError('Geçerli bir e-posta adresi girin')
+      setError('Geçerli bir e-posta adresi girin.')
       setLoading(false)
       return
     }
 
-    // Şifre kontrolü - Giriş yaparken zorunlu, kayıt yaparken boşsa test1234 olur
     if (isLogin && (!password || password.length < 6)) {
-      setError('Şifre en az 6 karakter olmalı')
+      setError('Şifre en az 6 karakter olmalıdır.')
       setLoading(false)
       return
     }
 
     if (!isLogin && !password) {
-      // Kayıt yaparken şifre boşsa test1234 kullan
       setPassword('test1234')
     }
 
     if (!isLogin) {
       if (!fullName.trim()) {
-        setError('Ad Soyad zorunludur')
+        setError('Ad Soyad alanı zorunludur.')
         setLoading(false)
         return
       }
       if (!age || age < 1 || age > 150) {
-        setError('Geçerli bir yaş girin')
+        setError('Lütfen geçerli bir yaş girin.')
         setLoading(false)
         return
       }
       if (!education) {
-        setError('Lütfen eğitim durumu seçin')
+        setError('Lütfen eğitim durumunuzu seçin.')
         setLoading(false)
         return
       }
       if (!income) {
-        setError('Lütfen gelir durumu seçin')
+        setError('Lütfen gelir durumunuzu seçin.')
         setLoading(false)
         return
       }
@@ -134,12 +125,10 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         navigate('/')
         window.location.reload()
       } else {
-        // E-posta boşsa otomatik oluştur
         const finalEmail = email.trim() ? email : generateEmailFromName(fullName, education, income)
-        // Şifre boşsa test1234 kullan
         const finalPassword = password || 'test1234'
         await registerUser(finalEmail, finalPassword, fullName, parseInt(age), education, income)
-        alert('Kayıt başarılı!')
+        alert('Kayıt başarılı! Şimdi giriş yapabilirsiniz.')
         setIsLogin(true)
         setEmail('')
         setPassword('')
@@ -147,160 +136,249 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         setAge('')
         setEducation('')
         setIncome('')
-        setGroup('')
       }
     } catch (err) {
-      setError(err.message || 'Bir hata oluştu')
+      setError(err.message || 'Giriş yapılamadı. Bilgilerinizi kontrol ediniz.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-
-
-
-    <div className="min-h-screen bg-[#f3edf7] flex flex-col items-center justify-center p-4">
-      {/* Açıklama kutusu başlık ve alt başlık altında, kart üstünde */}
-      {welcomeMessage?.description && (
-        <div className="text-center mb-6 p-4 bg-white-50 rounded-lg w-full max-w-4xl mx-auto">
-          <div
-            className="text-sm text-gray-600 prose prose-lg max-w-none"
-            dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
-          />
-        </div>
-      )}
-      <div className="bg-white rounded-md3-xl shadow-lg w-full max-w-md p-10">
-        <header className="text-center mb-8">
-          <h1 className="text-3xl font-medium text-gray-900 mb-2">{welcomeMessage?.title || 'İnteraktif Video'}</h1>
-          <p className="text-gray-600">{welcomeMessage?.subtitle || 'Hoş Geldiniz'}</p>
-        </header>
-
-        <div className="flex bg-gray-200 rounded-2xl p-1 mb-8">
-          <button
-            type="button"
-            onClick={() => setIsLogin(true)}
-            className={`flex-1 py-2.5 rounded-xl font-medium transition-all ${isLogin
-              ? 'bg-primary text-white shadow-md'
-              : 'text-gray-700 hover:text-gray-900'
-              }`}
-          >
-            Giriş Yap
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsLogin(false)}
-            className={`flex-1 py-2.5 rounded-xl font-medium transition-all ${!isLogin
-              ? 'bg-primary text-white shadow-md'
-              : 'text-gray-700 hover:text-gray-900'
-              }`}
-          >
-            Kayıt Ol
-          </button>
+    <div className="min-h-screen bg-canvas text-on-surface flex flex-col justify-between p-4 sm:p-6 lg:p-8 font-sans">
+      {/* Header */}
+      <header className="max-w-5xl w-full mx-auto flex items-center justify-between pb-4 border-b border-surface-border">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-lg bg-brand text-white flex items-center justify-center font-bold text-sm">
+            IV
+          </div>
+          <div>
+            <h1 className="text-base font-semibold text-on-surface leading-tight">
+              {welcomeMessage?.title || 'İnteraktif Video Araştırma Platformu'}
+            </h1>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2 disabled">E-posta</label>
-            <input
-              type="email"
-              placeholder="E-posta"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required={isLogin}
-              disabled={!isLogin}
-              className={`w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition ${isLogin ? '' : 'bg-gray-100 cursor-not-allowed'}`}
-            />
-          </div>
+        <button
+          onClick={toggleTheme}
+          className="p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface border border-surface-border transition text-xs font-medium flex items-center gap-1.5"
+          title={isDark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç'}
+        >
+          <span className="material-symbols-rounded text-lg">
+            {isDark ? 'light_mode' : 'dark_mode'}
+          </span>
+          <span className="hidden sm:inline">{isDark ? 'Açık' : 'Koyu'}</span>
+        </button>
+      </header>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">{isLogin ? 'Şifre *' : 'Şifre'}</label>
-            <input
-              type="password"
-              placeholder="Şifreniz"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required={isLogin}
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-            />
-          </div>
+      {/* Main Container */}
+      <main className="max-w-5xl w-full mx-auto my-auto py-8 sm:py-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          
+          {/* Left Info Panel */}
+          <div className="lg:col-span-7 space-y-4">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-on-surface">
+              {welcomeMessage?.title || 'İnteraktif Video Araştırması'}
+            </h2>
 
+            <p className="text-base text-on-surface-variant leading-relaxed max-w-xl">
+              {welcomeMessage?.subtitle || 'Görsel karar noktalarının ve farklı video dallanmalarının izleyici deneyimi üzerindeki etkilerini inceleyen araştırma oturumu.'}
+            </p>
 
-          {!isLogin && (
-            <>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Ad Soyad *</label>
-                <input
-                  type="text"
-                  placeholder="Ad Soyad"
-                  value={fullName}
-                  onChange={handleFullNameChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-                />
+            {welcomeMessage?.description && (
+              <div
+                className="p-4 rounded-lg bg-surface border border-surface-border text-sm text-on-surface-variant leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
+              />
+            )}
+
+            <div className="pt-2 grid grid-cols-3 gap-3 max-w-lg text-xs text-on-surface-variant">
+              <div className="p-3 rounded-lg bg-surface border border-surface-border">
+                <span className="block font-medium text-on-surface">Akış Tipi</span>
+                <span>Çok Kanallı Video</span>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Yaş *</label>
-                <input
-                  type="number"
-                  placeholder="Yaş"
-                  value={age}
-                  onChange={(e) => setAge(e.target.value)}
-                  min="1"
-                  max="150"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-                />
+              <div className="p-3 rounded-lg bg-surface border border-surface-border">
+                <span className="block font-medium text-on-surface">Aşama</span>
+                <span>Video + Değerlendirme</span>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Eğitim Durumu *</label>
-                <select
-                  value={education}
-                  onChange={handleEducationChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-                >
-                  <option value="" disabled>Seçiniz</option>
-                  <option value="İlkokul">İlkokul</option>
-                  <option value="Ortaokul">Ortaokul</option>
-                  <option value="Lise">Lise</option>
-                  <option value="Ön Lisans">Ön Lisans</option>
-                  <option value="Lisans">Lisans</option>
-                  <option value="Yüksek Lisans">Yüksek Lisans</option>
-                  <option value="Doktora">Doktora</option>
-                </select>
+              <div className="p-3 rounded-lg bg-surface border border-surface-border">
+                <span className="block font-medium text-on-surface">Veri</span>
+                <span>Anonim Kayıt</span>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Gelir Durumu *</label>
-                <select
-                  value={income}
-                  onChange={handleIncomeChange}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition"
-                >
-                  <option value="" disabled>Seçiniz</option>
-                  <option value="0-30000">0-30000</option>
-                  <option value="30000-60000">30000-60000</option>
-                  <option value="60000-90000">60000-90000</option>
-                  <option value="90000+">90000-üzeri</option>
-                </select>
-              </div>
-            </>
-          )}
-
-          {error && (
-            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg">
-              {error}
             </div>
-          )}          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-primary hover:bg-primary-dark text-white font-medium py-3 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? 'Lütfen bekleyin...' : isLogin ? 'Giriş Yap' : 'Kayıt Ol'}
-          </button>
-        </form>
-      </div>
+          </div>
 
+          {/* Right Form Card */}
+          <div className="lg:col-span-5">
+            <div className="w-full bg-surface border border-surface-border rounded-xl shadow-sm p-6 sm:p-7">
+              
+              {/* Tab Selector */}
+              <div className="flex border-b border-surface-border mb-5">
+                <button
+                  type="button"
+                  onClick={() => { setIsLogin(true); setError(''); }}
+                  className={`flex-1 pb-3 text-sm font-semibold border-b-2 transition ${
+                    isLogin
+                      ? 'border-brand text-brand'
+                      : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Giriş Yap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIsLogin(false); setError(''); }}
+                  className={`flex-1 pb-3 text-sm font-semibold border-b-2 transition ${
+                    !isLogin
+                      ? 'border-brand text-brand'
+                      : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Yeni Kayıt
+                </button>
+              </div>
+
+              {/* Form */}
+              <form onSubmit={handleSubmit} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-medium text-on-surface-variant mb-1">
+                    {isLogin ? 'E-posta Adresi' : 'E-posta (Otomatik Oluşturulur)'}
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="ornek@videodeney.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required={isLogin}
+                    disabled={!isLogin}
+                    className={`w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition ${
+                      isLogin ? '' : 'bg-surface-subtle opacity-75'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-on-surface-variant mb-1">
+                    {isLogin ? 'Şifre' : 'Şifre (Varsayılan: test1234)'}
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required={isLogin}
+                    className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                  />
+                </div>
+
+                {!isLogin && (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-medium text-on-surface-variant mb-1">Ad Soyad *</label>
+                        <input
+                          type="text"
+                          placeholder="Ad Soyad"
+                          value={fullName}
+                          onChange={handleFullNameChange}
+                          required
+                          className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-on-surface-variant mb-1">Yaş *</label>
+                        <input
+                          type="number"
+                          placeholder="25"
+                          value={age}
+                          onChange={(e) => setAge(e.target.value)}
+                          min="1"
+                          max="120"
+                          required
+                          className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-medium text-on-surface-variant mb-1">Eğitim *</label>
+                        <select
+                          value={education}
+                          onChange={handleEducationChange}
+                          required
+                          className="w-full px-2.5 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                        >
+                          <option value="" disabled>Seçiniz</option>
+                          <option value="İlkokul">İlkokul</option>
+                          <option value="Ortaokul">Ortaokul</option>
+                          <option value="Lise">Lise</option>
+                          <option value="Ön Lisans">Ön Lisans</option>
+                          <option value="Lisans">Lisans</option>
+                          <option value="Yüksek Lisans">Yüksek Lisans</option>
+                          <option value="Doktora">Doktora</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-on-surface-variant mb-1">Gelir *</label>
+                        <select
+                          value={income}
+                          onChange={handleIncomeChange}
+                          required
+                          className="w-full px-2.5 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                        >
+                          <option value="" disabled>Seçiniz</option>
+                          <option value="0-30000">0 - 30.000 ₺</option>
+                          <option value="30000-60000">30.000 - 60.000 ₺</option>
+                          <option value="60000-90000">60.000 - 90.000 ₺</option>
+                          <option value="90000+">90.000 ₺+</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {error && (
+                  <div className="p-2.5 text-xs rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-brand text-white hover:bg-brand-hover disabled:opacity-50 transition shadow-sm"
+                >
+                  {loading ? 'Lütfen bekleyin...' : isLogin ? 'Giriş Yap ve Başla' : 'Kayıt Ol ve Başla'}
+                </button>
+              </form>
+
+              {isLogin && (
+                <div className="mt-4 pt-3 border-t border-surface-border text-center">
+                  <span className="text-xs text-on-surface-variant">
+                    Hesabınız yok mu?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setIsLogin(false)}
+                      className="font-semibold text-brand hover:underline"
+                    >
+                      Kayıt Olun
+                    </button>
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="max-w-5xl w-full mx-auto pt-4 border-t border-surface-border flex flex-col sm:flex-row items-center justify-between text-xs text-on-surface-variant gap-2">
+        <span>İnteraktif Video Araştırma Platformu</span>
+        <span>Veri Güvenliği ve Gizlilik Protokolü</span>
+      </footer>
     </div>
   )
 }

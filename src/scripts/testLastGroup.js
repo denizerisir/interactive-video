@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../config/firebase.js';
 

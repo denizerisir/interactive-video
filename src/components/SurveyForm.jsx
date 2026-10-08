@@ -1,9 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 import { getSurveyConfig, saveSurveyResponse } from '../services/database.service.js'
 
-
-const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete, finalResult, currentUser, userData }) => {
-  // Tamamen dinamik anket: panelden yayında olan sorular
+const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser, userData }) => {
   const [customSurvey, setCustomSurvey] = useState(null)
   const [answers, setAnswers] = useState({})
   const [errors, setErrors] = useState({})
@@ -11,16 +9,13 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [surveyLoading, setSurveyLoading] = useState(true)
 
-  // Anketi yükle (yayında olan)
   useEffect(() => {
     const load = async () => {
       setSurveyLoading(true)
       try {
-        // Panelden yayında olan anketi getir
         const config = await getSurveyConfig('Tümü')
         if (config?.published && Array.isArray(config.questions) && config.questions.length) {
           setCustomSurvey(config)
-          // Cevap state'ini başlat
           const initial = {}
           config.questions.forEach((q, idx) => {
             const id = q.id || `q_${idx + 1}`
@@ -30,7 +25,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
         } else {
           setCustomSurvey(null)
         }
-      } catch (error) {
+      } catch {
         setCustomSurvey(null)
       } finally {
         setSurveyLoading(false)
@@ -39,7 +34,6 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     load()
   }, [])
 
-  // Önceki cevapları yükle (varsa)
   useEffect(() => {
     if (surveyData && customSurvey) {
       const initial = { ...answers }
@@ -52,27 +46,24 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     // eslint-disable-next-line
   }, [surveyData, customSurvey])
 
-  // Dinamik doğrulama
   const validate = () => {
     const newErrors = {}
     if (!customSurvey) return false
     customSurvey.questions.forEach((q, idx) => {
       const id = q.id || `q_${idx + 1}`
       if (q.required && !String(answers[id] || '').trim()) {
-        newErrors[id] = 'Zorunlu'
+        newErrors[id] = 'Zorunlu alan'
       }
     })
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
 
-  // Cevap değişikliği
   const handleChange = (id, value) => {
     setAnswers(prev => ({ ...prev, [id]: value }))
     if (errors[id]) setErrors(prev => ({ ...prev, [id]: null }))
   }
 
-  // Gönder
   const handleSubmit = async () => {
     if (!validate()) return
     if (isSubmitting || isSubmitted) return
@@ -103,7 +94,6 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     }
   }
 
-  // Temizle
   const handleClearForm = () => {
     if (!customSurvey) return
     const cleared = {}
@@ -115,65 +105,68 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
     setErrors({})
   }
 
-  // Yükleniyor
   if (surveyLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="bg-surface-container p-8 rounded-md3-xl text-center">
-          <h2 className="text-2xl font-medium text-white mb-4">Anket yükleniyor...</h2>
-          <p className="text-gray-400">Lütfen bekleyiniz — anket verileri yükleniyor.</p>
-        </div>
+      <div className="w-full max-w-xl mx-auto p-8 text-center bg-surface border border-surface-border rounded-xl shadow-sm my-6 font-sans">
+        <span className="text-xs text-on-surface-variant">Anket formu yükleniyor...</span>
       </div>
     )
   }
 
-  // Anket yoksa
   if (!customSurvey) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="bg-surface-container p-8 rounded-md3-xl text-center">
-          <h2 className="text-2xl font-medium text-white mb-4">Aktif anket bulunamadı</h2>
-          <p className="text-gray-400">Panelden bir anket yayına alınmalıdır.</p>
-        </div>
+      <div className="w-full max-w-xl mx-auto p-8 text-center bg-surface border border-surface-border rounded-xl shadow-sm my-6 font-sans">
+        <h2 className="text-xl font-bold text-on-surface mb-1">Değerlendirme Formu Bulunmuyor</h2>
+        <p className="text-xs text-on-surface-variant">Bu video için tanımlanmış soru bulunmamaktadır.</p>
       </div>
     )
   }
 
-  // Teşekkür mesajı göster
   if (isSubmitted) {
     return (
-      <div className="w-full max-w-2xl mx-auto bg-surface rounded-md3-extra-large shadow-2xl overflow-hidden flex flex-col items-center justify-center min-h-[400px] p-12">
-        <span className="material-symbols-rounded text-6xl text-primary mb-4">celebration</span>
-        <h1 className="text-3xl font-bold mb-4">Teşekkürler!</h1>
-        <p className="text-lg mb-2">Katılımınız için teşekkür ederiz.</p>
-        <p className="text-base text-on-surface-variant">Yanıtlarınız başarıyla kaydedildi. Çalışmamıza katkı sağladığınız için minnettarız.</p>
+      <div className="w-full max-w-lg mx-auto bg-surface border border-surface-border rounded-xl shadow-sm p-8 text-center my-6 font-sans">
+        <div className="w-12 h-12 rounded-full bg-brand text-white mx-auto flex items-center justify-center mb-3">
+          <span className="material-symbols-rounded text-2xl">check</span>
+        </div>
+        <h1 className="text-2xl font-bold text-on-surface mb-2">Yanıtlarınız Kaydedildi</h1>
+        <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
+          Değerlendirmeniz ve video oturumu verileriniz başarıyla işlenmiştir.
+        </p>
       </div>
     )
   }
 
-  // Dinamik anket formu
   return (
-    <div className="w-full max-w-4xl mx-auto bg-surface rounded-md3-extra-large shadow-2xl overflow-hidden">
-      <div className="bg-gradient-to-r from-primary to-primary-dark text-on-primary p-8">
-        <div className="flex items-center gap-3 mb-4">
-          <span className="material-symbols-rounded text-4xl">assignment</span>
-          <div>
-            <h2 className="text-3xl font-bold">Anket</h2>
-            <p className="text-sm text-primary-light mt-1">Yayınlanan dinamik anket</p>
-          </div>
+    <div className="w-full max-w-2xl mx-auto bg-surface border border-surface-border rounded-xl shadow-sm overflow-hidden my-4 font-sans">
+      {/* Header */}
+      <div className="p-5 border-b border-surface-border bg-surface-subtle flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-on-surface">Değerlendirme Formu</h2>
+          <p className="text-xs text-on-surface-variant">Lütfen aşağıdaki soruları cevaplayınız.</p>
         </div>
-        {/* Video Analizi Sonucunuz bölümü gizlendi */}
+        <span className="px-2.5 py-1 rounded bg-surface border border-surface-border text-xs font-semibold text-brand">
+          {customSurvey.questions.length} Soru
+        </span>
       </div>
 
-      <div className="p-8 bg-surface-container-low">
-        <div className="space-y-6">
+      <div className="p-5 sm:p-6 space-y-5">
+        <div className="space-y-4">
           {customSurvey.questions.map((q, idx) => {
             const id = q.id || `q_${idx + 1}`
+            const hasError = !!errors[id]
             return (
-              <div key={id} className={`bg-surface-container rounded-md3-large p-6 border-2 ${errors[id] ? 'border-error' : 'border-transparent'}`}>
-                <label className="block text-base font-medium text-on-surface mb-3 flex items-center gap-2">
-                  <span className="material-symbols-rounded text-xl">help</span>
-                  {q.label} {q.required && <span className="text-error">*</span>}
+              <div
+                key={id}
+                className={`p-4 rounded-lg border transition ${
+                  hasError
+                    ? 'border-red-500 bg-red-50/20 dark:bg-red-950/20'
+                    : 'border-surface-border bg-surface'
+                }`}
+              >
+                <label className="block text-sm font-semibold text-on-surface mb-2">
+                  <span className="text-brand mr-1.5">{idx + 1}.</span>
+                  {q.label}
+                  {q.required && <span className="text-red-500 ml-1">*</span>}
                 </label>
 
                 {['text'].includes(q.type) && (
@@ -181,8 +174,8 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                     type="text"
                     value={answers[id] || ''}
                     onChange={(e) => handleChange(id, e.target.value)}
-                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
-                    placeholder={q.placeholder || ''}
+                    className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                    placeholder={q.placeholder || 'Yanıtınızı yazın...'}
                   />
                 )}
 
@@ -191,8 +184,8 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                     type="number"
                     value={answers[id] || ''}
                     onChange={(e) => handleChange(id, e.target.value)}
-                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
-                    placeholder={q.placeholder || ''}
+                    className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
+                    placeholder={q.placeholder || 'Sayısal değer'}
                   />
                 )}
 
@@ -200,9 +193,9 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                   <textarea
                     value={answers[id] || ''}
                     onChange={(e) => handleChange(id, e.target.value)}
-                    rows="5"
-                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none resize-none"
-                    placeholder={q.placeholder || ''}
+                    rows={3}
+                    className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition resize-none"
+                    placeholder={q.placeholder || 'Görüşlerinizi yazın...'}
                   />
                 )}
 
@@ -210,7 +203,7 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                   <select
                     value={answers[id] || ''}
                     onChange={(e) => handleChange(id, e.target.value)}
-                    className="w-full px-4 py-3 bg-surface-container-high text-on-surface rounded-md3-medium border-2 border-outline focus:border-primary focus:outline-none"
+                    className="w-full px-3 py-2 text-sm bg-surface border border-surface-border rounded-lg text-on-surface transition"
                   >
                     <option value="">Seçiniz</option>
                     {(q.options || []).map((opt) => (
@@ -219,34 +212,84 @@ const SurveyForm = memo(({ currentStage, videoStages, surveyData, onPageComplete
                   </select>
                 )}
 
-                {errors[id] && <p className="text-error text-sm mt-2 flex items-center gap-1">
-                  <span className="material-symbols-rounded text-base">error</span>
-                  {errors[id]}
-                </p>}
+                {['likert', 'scale', 'rating'].includes(q.type) && (
+                  <div className="space-y-1.5 mt-2">
+                    <div className="grid grid-cols-5 gap-2">
+                      {[1, 2, 3, 4, 5].map((val) => {
+                        const isSelected = String(answers[id]) === String(val)
+                        return (
+                          <button
+                            type="button"
+                            key={val}
+                            onClick={() => handleChange(id, val)}
+                            className={`py-2.5 rounded-lg border text-center transition font-semibold text-sm ${
+                              isSelected
+                                ? 'bg-brand text-white border-brand shadow-xs'
+                                : 'bg-surface-subtle border-surface-border text-on-surface hover:border-brand/50'
+                            }`}
+                          >
+                            {val}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <div className="flex justify-between text-[11px] text-on-surface-variant px-1">
+                      <span>1: Katılmıyorum</span>
+                      <span>5: Katılıyorum</span>
+                    </div>
+                  </div>
+                )}
+
+                {['radio', 'options'].includes(q.type) && Array.isArray(q.options) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                    {q.options.map((opt) => {
+                      const isSelected = answers[id] === opt
+                      return (
+                        <button
+                          type="button"
+                          key={opt}
+                          onClick={() => handleChange(id, opt)}
+                          className={`px-3 py-2 rounded-lg border text-left text-xs sm:text-sm font-medium transition flex items-center gap-2 ${
+                            isSelected
+                              ? 'bg-brand text-white border-brand font-semibold'
+                              : 'bg-surface-subtle border-surface-border text-on-surface hover:border-brand/40'
+                          }`}
+                        >
+                          <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${isSelected ? 'border-white bg-white' : 'border-surface-border'}`}>
+                            {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-brand"></span>}
+                          </span>
+                          <span>{opt}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {hasError && (
+                  <p className="text-red-500 text-xs mt-1.5">
+                    Bu soru zorunludur.
+                  </p>
+                )}
               </div>
             )
           })}
         </div>
 
-        <div className="flex justify-between items-center mt-8 pt-6 border-t-2 border-outline-variant">
+        {/* Actions */}
+        <div className="flex justify-between items-center pt-4 border-t border-surface-border">
           <button
             onClick={handleClearForm}
-            className="text-primary hover:text-primary-dark text-sm font-medium flex items-center gap-1 px-4 py-2 rounded-md3-medium hover:bg-primary/10 transition-colors"
+            className="text-xs font-medium text-on-surface-variant hover:text-on-surface transition"
           >
-            <span className="material-symbols-rounded text-base">refresh</span>
-            Formu Temizle
+            Temizle
           </button>
 
           <button
             onClick={handleSubmit}
             disabled={isSubmitting || isSubmitted}
-            className={`px-8 py-3 rounded-md3-full transition-colors font-medium flex items-center gap-2 shadow-md hover:shadow-lg ${isSubmitting
-              ? 'bg-outline text-on-surface-variant cursor-not-allowed'
-              : 'bg-primary text-on-primary hover:bg-primary-dark'
-              }`}
+            className="px-5 py-2 text-sm font-semibold rounded-lg bg-brand text-white hover:bg-brand-hover disabled:opacity-50 transition shadow-xs"
           >
-            <span className="material-symbols-rounded">{isSubmitting ? 'hourglass_empty' : 'check_circle'}</span>
-            <span>{isSubmitting ? 'Gönderiliyor...' : isSubmitted ? 'Gönderildi' : 'Gönder'}</span>
+            {isSubmitting ? 'Kaydediliyor...' : isSubmitted ? 'Kaydedildi' : 'Formu Tamamla'}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import { createUserWithEmailAndPassword } from 'firebase/auth'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
@@ -213,41 +214,35 @@ const testUsers = [
 ]
 
 export const seedTestUsers = async () => {
-  try {
-    let successCount = 0
-    let skipCount = 0
+  let successCount = 0
+  let skipCount = 0
 
-    for (const userData of testUsers) {
-      try {
-        // Firebase Authentication'a kullanıcı oluştur
-        const userCredential = await createUserWithEmailAndPassword(auth, userData.email, 'test1234')
-        const uid = userCredential.user.uid
+  for (const userData of testUsers) {
+    try {
+      // Firebase Authentication'a kullanıcı oluştur
+      const userCredential = await createUserWithEmailAndPassword(auth, userData.email, 'test1234')
+      const uid = userCredential.user.uid
 
-        // Firestore'a kullanıcı kaydet
-        await addDoc(collection(db, 'users'), {
-          ...userData,
-          password: 'test1234',
-          uid,
-          createdAt: serverTimestamp(),
-        })
+      // Firestore'a kullanıcı kaydet
+      await addDoc(collection(db, 'users'), {
+        ...userData,
+        password: 'test1234',
+        uid,
+        createdAt: serverTimestamp(),
+      })
 
-        successCount++
-      } catch (error) {
-        if (error.code === 'auth/email-already-exists') {
-          skipCount++
-        } else if (error.message.includes('email-already-in-use')) {
-          skipCount++
-        } else {
-          throw error
-        }
+      successCount++
+    } catch (error) {
+      if (error.code === 'auth/email-already-exists' || error.message?.includes('email-already-in-use')) {
+        skipCount++
+      } else {
+        throw error
       }
     }
-
-    return successCount
-
-  } catch (error) {
-    throw error
   }
+
+  console.log(`Seed tamamlandı. Eklenen: ${successCount}, Atlanan: ${skipCount}`)
+  return successCount
 }
 
 // Bu scripti çalıştırmak için browser console'da:

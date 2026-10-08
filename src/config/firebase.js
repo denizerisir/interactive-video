@@ -2,12 +2,10 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import dotenv from 'dotenv';
-
 let firebaseConfig;
 
 // Vite/browser environment provides import.meta.env
-if (import.meta.env) {
+if (typeof import.meta !== 'undefined' && import.meta.env) {
   firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -17,9 +15,8 @@ if (import.meta.env) {
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
   };
-} else {
-  // Node.js environment (for scripts)
-  dotenv.config();
+} else if (typeof process !== 'undefined' && process.env) {
+  // Node.js environment (for standalone scripts)
   firebaseConfig = {
     apiKey: process.env.VITE_FIREBASE_API_KEY,
     authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,

@@ -7,50 +7,68 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Bespoke Canvas & Neutral Scale
+        canvas: 'var(--bg-canvas)',
+        surface: {
+          DEFAULT: 'var(--bg-surface)',
+          subtle: 'var(--bg-surface-subtle)',
+          elevated: 'var(--bg-surface-elevated)',
+          border: 'var(--border-subtle)',
+          container: 'var(--bg-surface-subtle)',
+          'container-high': 'var(--bg-surface-elevated)',
+        },
+        // Brand & Accent Colors (Crafted Forest / Slate Palette)
+        brand: {
+          DEFAULT: 'var(--brand-primary)',
+          hover: 'var(--brand-hover)',
+          dark: 'var(--brand-dark)',
+          light: 'var(--brand-light)',
+          subtle: 'var(--brand-subtle)',
+        },
+        // Backward compatibility mappings
         primary: {
-          DEFAULT: '#0078D4',
-          light: '#90CAF9',
-          dark: '#004A87',
+          DEFAULT: 'var(--brand-primary)',
+          light: 'var(--brand-light)',
+          dark: 'var(--brand-dark)',
         },
         'on-primary': '#FFFFFF',
-        'primary-light': '#90CAF9',
-        'primary-dark': '#004A87',
-        'primary-container': 'var(--md-sys-color-primary-container)',
-        'on-primary-container': 'var(--md-sys-color-on-primary-container)',
+        'primary-light': 'var(--brand-light)',
+        'primary-dark': 'var(--brand-dark)',
+        'primary-container': 'var(--brand-subtle)',
+        'on-primary-container': 'var(--brand-dark)',
         secondary: {
-          DEFAULT: '#0078D4',
-          light: '#90CAF9',
-          dark: '#004A87',
-          container: 'var(--md-sys-color-primary-container)',
+          DEFAULT: 'var(--brand-secondary)',
+          light: 'var(--brand-secondary-light)',
+          dark: 'var(--brand-secondary-dark)',
+          container: 'var(--bg-surface-subtle)',
         },
-        'on-secondary': 'var(--md-sys-color-on-primary-container)',
-        tertiary: {
-          DEFAULT: '#0984E3',
-          light: '#74B9FF',
-          dark: '#0060BB',
-          container: '#D6E9FF',
-        },
-        'on-tertiary': '#FFFFFF',
-        surface: {
-          DEFAULT: 'var(--md-sys-color-surface)',
-          container: 'var(--md-sys-color-surface-container)',
-          'container-high': 'var(--md-sys-color-surface-container-high)',
-          light: '#FFFFFF',
-          dark: '#1C1B1F',
-        },
-        'on-surface': 'var(--md-sys-color-on-surface)',
-        'on-surface-variant': 'var(--md-sys-color-on-surface-variant)',
-        outline: 'var(--md-sys-color-outline)',
-        error: '#DC3545',
-        'error-container': '#F8D7DA',
+        'on-secondary': 'var(--text-primary)',
+        'on-surface': 'var(--text-primary)',
+        'on-surface-variant': 'var(--text-secondary)',
+        outline: 'var(--border-subtle)',
+        error: '#D9383A',
+        'error-container': 'var(--error-subtle)',
         'on-error': '#FFFFFF',
       },
       fontFamily: {
-        sans: ['Roboto', 'system-ui', 'sans-serif'],
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       borderRadius: {
-        'md3-large': '24px',
-        'md3-xl': '28px',
+        'xs': '4px',
+        'sm': '6px',
+        'md': '10px',
+        'lg': '14px',
+        'xl': '18px',
+        '2xl': '24px',
+        'md3-large': '16px',
+        'md3-xl': '20px',
+      },
+      boxShadow: {
+        'subtle': '0 1px 2px rgba(15, 23, 42, 0.04)',
+        'card': '0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 16px -4px rgba(15, 23, 42, 0.06)',
+        'card-hover': '0 2px 4px rgba(15, 23, 42, 0.04), 0 12px 28px -4px rgba(15, 23, 42, 0.09)',
+        'float': '0 10px 30px -10px rgba(15, 23, 42, 0.12)',
       },
     },
   },
@@ -59,39 +77,18 @@ export default {
     function ({ addUtilities }) {
       const newUtilities = {
         '.scrollbar-thin::-webkit-scrollbar': {
-          width: '8px',
-          height: '8px',
+          width: '6px',
+          height: '6px',
         },
         '.scrollbar-thin::-webkit-scrollbar-track': {
-          borderRadius: '4px',
+          backgroundColor: 'transparent',
         },
         '.scrollbar-thin::-webkit-scrollbar-thumb': {
-          borderRadius: '4px',
-          transition: 'background-color 0.2s',
+          backgroundColor: 'var(--border-strong)',
+          borderRadius: '9999px',
         },
-        '.scrollbar-thumb-primary\\/50::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(0, 120, 212, 0.5)',
-        },
-        '.scrollbar-thumb-primary\\/70::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(0, 120, 212, 0.7)',
-        },
-        '.scrollbar-track-surface-container::-webkit-scrollbar-track': {
-          backgroundColor: 'var(--md-sys-color-surface-container)',
-        },
-        '.hover\\:scrollbar-thumb-primary\\/70:hover::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(0, 120, 212, 0.7)',
-        },
-        '.dark .dark\\:scrollbar-thumb-primary-light\\/50::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(144, 202, 249, 0.5)',
-        },
-        '.dark .dark\\:scrollbar-thumb-primary-light\\/70::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(144, 202, 249, 0.7)',
-        },
-        '.dark .dark\\:scrollbar-track-surface-container-high::-webkit-scrollbar-track': {
-          backgroundColor: 'var(--md-sys-color-surface-container-high)',
-        },
-        '.dark .dark\\:hover\\:scrollbar-thumb-primary-light\\/70:hover::-webkit-scrollbar-thumb': {
-          backgroundColor: 'rgba(144, 202, 249, 0.7)',
+        '.scrollbar-thin::-webkit-scrollbar-thumb:hover': {
+          backgroundColor: 'var(--text-muted)',
         },
       }
       addUtilities(newUtilities, ['responsive', 'hover', 'dark'])

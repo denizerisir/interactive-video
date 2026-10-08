@@ -1,65 +1,50 @@
-import React from 'react';
-
 const AdminSidebar = ({ activeMenu, setActiveMenu, navigate }) => {
+  const menuItems = [
+    { id: 'survey', label: 'Anket Hazırla', icon: 'edit_document' },
+    { id: 'responses', label: 'Anket Yanıtları', icon: 'query_stats' },
+    { id: 'users', label: 'Kullanıcıları Yönet', icon: 'group' },
+    { id: 'welcome', label: 'Karşılama Metni', icon: 'front_hand' },
+  ]
+
   return (
-    <aside className="w-60 bg-surface-container border-r border-outline overflow-y-auto">
-      <div className="p-4 space-y-2">
-        <button
-          onClick={() => setActiveMenu('survey')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'survey'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">description</span>
-          <span className="font-medium">Anket Hazırla</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('responses')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'responses'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">poll</span>
-          <span className="font-medium">Anket Yanıtları</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('users')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'users'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">people</span>
-          <span className="font-medium">Kullanıcıları Yönet</span>
-        </button>
-
-        <button
-          onClick={() => setActiveMenu('welcome')}
-          className={`w-full text-left px-4 py-3 rounded-lg transition flex items-center gap-2 ${activeMenu === 'welcome'
-            ? 'bg-primary text-white dark:bg-primary-light dark:text-primary-dark'
-            : 'hover:bg-surface-container-high'
-            }`}
-        >
-          <span className="material-symbols-rounded">waving_hand</span>
-          <span className="font-medium">Hoş Geldiniz</span>
-        </button>
-
-        <div className="border-t border-outline my-4 pt-4">
-          <button
-            onClick={() => navigate('/')}
-            className="w-full text-left px-4 py-3 rounded-lg hover:bg-surface-container-high transition flex items-center gap-2"
-          >
-            <span className="material-symbols-rounded">arrow_back</span>
-            <span className="font-medium text-sm">Videoya Dön</span>
-          </button>
+    <aside className="w-64 bg-surface-subtle border-r border-surface-border overflow-y-auto flex flex-col justify-between p-4">
+      <div className="space-y-1.5">
+        <div className="px-3 py-2 text-[10px] font-mono uppercase tracking-wider text-on-surface-variant font-semibold">
+          Yönetim Modülleri
         </div>
+
+        {menuItems.map(item => {
+          const isActive = activeMenu === item.id
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveMenu(item.id)}
+              className={`w-full text-left px-3.5 py-2.5 rounded-lg text-xs font-medium transition flex items-center gap-3 ${
+                isActive
+                  ? 'bg-surface text-on-surface shadow-subtle border border-surface-border font-semibold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface/60'
+              }`}
+            >
+              <span className={`material-symbols-rounded text-lg ${isActive ? 'text-brand' : 'text-on-surface-variant'}`}>
+                {item.icon}
+              </span>
+              <span>{item.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="pt-4 border-t border-surface-border">
+        <button
+          onClick={() => navigate('/')}
+          className="w-full text-left px-3.5 py-2.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface/60 transition flex items-center gap-2.5"
+        >
+          <span className="material-symbols-rounded text-lg">arrow_back</span>
+          <span>Deney Alanına Dön</span>
+        </button>
       </div>
     </aside>
-  );
-};
+  )
+}
 
-export default AdminSidebar;
+export default AdminSidebar

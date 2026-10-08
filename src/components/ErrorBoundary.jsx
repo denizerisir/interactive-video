@@ -11,7 +11,7 @@ class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true }
+    return { hasError: true, error }
   }
 
   componentDidCatch(error, errorInfo) {
@@ -43,7 +43,7 @@ class ErrorBoundary extends React.Component {
               Maalesef bir hata meydana geldi. Lütfen sayfayı yenileyin veya daha sonra tekrar deneyin.
             </p>
 
-            {process.env.NODE_ENV === 'development' && this.state.error && (
+            {Boolean(typeof import.meta !== 'undefined' && import.meta.env?.DEV) && this.state.error && (
               <div className="bg-error/10 rounded p-3 mb-4 text-xs">
                 <p className="font-mono text-error mb-1">
                   {this.state.error.toString()}
