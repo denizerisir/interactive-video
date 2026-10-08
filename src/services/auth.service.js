@@ -3,9 +3,19 @@ import {
   signOut as firebaseSignOut,
   signInWithEmailAndPassword,
 } from 'firebase/auth'
-import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  where,
+} from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
-import { getCategoryCount } from './database.service.js'
+import { getCategoryCount, getLastRegisteredGroup } from './database.service.js'
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
@@ -25,55 +35,43 @@ export const registerUser = async (email, password, fullName, age, education, in
         throw new Error(`${category} kategorisi için kayıt kotası dolmuştur (100/100). Lütfen daha sonra tekrar deneyin.`)
       }
     } catch (error) {
-      // Yetkilendirme hatası aldıysak, devam et (Firestore rules sorunu)
-      if (!error.message.includes('kotası')) {
-        // Kategori kontrolü yapılamadı
-      } else {
+      if (error.message.includes('kotası')) {
         throw error
       }
     }
 
-    // En basit grup atama: Son kayda bak, tersini ata
-    let group = 'Kontrol';
-    let lastGroup = null;
-    // console.log('[DEBUG registerUser] getLastRegisteredGroup çağrılıyor...');
+    // Grup atama: Son kayda bak, tersini ata
+    let group = 'Kontrol'
+    let lastGroup = null
     try {
-      const { getLastRegisteredGroup } = await import('./database.service.js');
-      lastGroup = await getLastRegisteredGroup();
-      // console.log('[DEBUG registerUser] getLastRegisteredGroup döndü:', lastGroup);
-    } catch (e) {
-      lastGroup = null;
-      // console.log('[DEBUG registerUser] getLastRegisteredGroup hata:', e);
+      lastGroup = await getLastRegisteredGroup()
+    } catch {
+      lastGroup = null
     }
-    // console.log('[Grup Atama] Son grup:', lastGroup);
+
     if (lastGroup === 'Kontrol') {
-      group = 'Deney';
+      group = 'Deney'
     } else if (lastGroup === 'Deney') {
-      group = 'Kontrol';
+      group = 'Kontrol'
     } else {
-      group = 'Kontrol'; // Hiç kayıt yoksa ilk kullanıcı Kontrol
+      group = 'Kontrol' // İlk kullanıcı Kontrol
     }
-    // console.log('[Grup Atama] Atanacak grup:', group);
 
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user
 
-    // group_assignments koleksiyonuna da kayıt ekle
+    // group_assignments koleksiyonuna kayıt ekle
     try {
-      const { setDoc, collection, serverTimestamp, doc } = await import('firebase/firestore');
-      const { db } = await import('../config/firebase.js');
       await setDoc(doc(collection(db, 'group_assignments')), {
         group,
         createdAt: serverTimestamp(),
-      });
+      })
     } catch (e) {
-      console.error('[registerUser] group_assignments ekleme hatası:', e);
+      console.error('[registerUser] group_assignments ekleme hatası:', e)
     }
 
-    // Firestore Timestamp ile createdAt
-    const now = Timestamp.now();
+    const now = Timestamp.now()
 
-    // Debug info to help diagnose group-assignment issues in production
     const assignmentDebug = {
       category,
       lastGroup: typeof lastGroup !== 'undefined' ? lastGroup : null,
@@ -81,14 +79,11 @@ export const registerUser = async (email, password, fullName, age, education, in
       decidedAt: now,
     }
     try {
-      // write debug info into user doc for later inspection
       await setDoc(doc(db, 'users', user.uid), { assignmentDebug }, { merge: true })
     } catch (dbgErr) {
-      // ignore debug write failures
       console.warn('Assignment debug write failed:', dbgErr.message)
     }
 
-    // Tüm yeni kayıtlı kullanıcılar otomatik onaylı olur
     const isApproved = true
 
     await setDoc(doc(db, 'users', user.uid), {
@@ -102,11 +97,6 @@ export const registerUser = async (email, password, fullName, age, education, in
       isApproved,
       createdAt: now,
     })
-    console.log('[Kullanıcı Kaydı] Eklendi:', {
-      email: email || `user_${Date.now()}@temp.local`,
-      group,
-      createdAt: now
-    });
   } catch (error) {
     throw new Error(`Kayıt başarısız: ${error.message}`)
   }
@@ -132,7 +122,6 @@ export const loginUser = async (emailOrName, password) => {
         return { uid: querySnapshot.docs[0].id, ...userData }
       }
 
-      // Firebase auth ile giriş yap
       email = userData.email
     }
 
@@ -151,13 +140,12 @@ export const logoutUser = async () => {
   }
 }
 
-
 // Helper: Move Admin user(s) to the end of the array
 export function moveAdminToEnd(users) {
-  if (!Array.isArray(users)) return users;
-  const admins = users.filter(u => (u.type === 'AB' && (u.fullName?.toLowerCase() === 'admin' || u.email === 'test@test.com')));
-  const others = users.filter(u => !admins.includes(u));
-  return [...others, ...admins];
+  if (!Array.isArray(users)) return users
+  const admins = users.filter(u => (u.type === 'AB' && (u.fullName?.toLowerCase() === 'admin' || u.email === 'test@test.com')))
+  const others = users.filter(u => !admins.includes(u))
+  return [...others, ...admins]
 }
 
 export const getUserData = async (uid) => {
