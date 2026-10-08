@@ -377,7 +377,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
       {/* Footer */}
       <footer className="max-w-5xl w-full mx-auto pt-4 border-t border-surface-border flex flex-col sm:flex-row items-center justify-between text-xs text-on-surface-variant gap-2">
         <span>İnteraktif Video Araştırma Çalışması</span>
-        <span>Veri Güvenliği ve Gizlilik Protokolü</span>
+        <span>{new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
       </footer>
     </div>
   )
