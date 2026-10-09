@@ -375,15 +375,27 @@ export const getSurveyResponses = async (surveyId = ACTIVE_SURVEY_ID) => {
 export const deleteSurveyResponse = async (userId, surveyId = ACTIVE_SURVEY_ID) => {
   if (!userId) throw new Error('userId gerekli')
   try {
-    await deleteDoc(doc(db, 'surveys', surveyId, 'responses', userId))
-    try {
-      await updateDoc(doc(db, 'users', userId), {
-        lastSurveyId: deleteField(),
-        surveySummary: deleteField(),
-      })
-    } catch {
-      // ignore
+    // 1. Delete survey response docs across possible collection paths
+    await deleteDoc(doc(db, 'surveys', surveyId, 'responses', userId)).catch(() => {})
+    await deleteDoc(doc(db, 'surveys', 'survey-tumu', 'responses', userId)).catch(() => {})
+    await deleteDoc(doc(db, 'surveys', 'survey-kontrol', 'responses', userId)).catch(() => {})
+    await deleteDoc(doc(db, 'surveys', 'survey-deney', 'responses', userId)).catch(() => {})
+
+    // 2. Clear survey and choice data on the user doc
+    const clearPayload = {
+      lastSurveyId: deleteField(),
+      surveySummary: deleteField(),
+      survey: deleteField(),
+      videoProgress: deleteField(),
+      choice: deleteField(),
+      choiceTimestamp: deleteField(),
     }
+    for (let i = 1; i <= 15; i++) {
+      clearPayload[`choice_${i}`] = deleteField()
+      clearPayload[`timestamp_${i}`] = deleteField()
+    }
+    await updateDoc(doc(db, 'users', userId), clearPayload).catch(() => {})
+
     return true
   } catch (error) {
     throw new Error(`Anket yanıtı silinemedi: ${error.message}`)

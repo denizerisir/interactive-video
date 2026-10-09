@@ -9,6 +9,9 @@ const SurveyResponsesPanel = () => {
   const [expanded, setExpanded] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCohort, setSelectedCohort] = useState('Tümü');
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteStatus, setDeleteStatus] = useState({});
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -90,19 +93,25 @@ const SurveyResponsesPanel = () => {
     return video?.label || `Aşama ${stageNum}`;
   };
 
-  const handleDeleteResponse = async (targetUserId, userEmail) => {
-    if (!targetUserId) {
-      alert('Kullanıcı ID bulunamadı.');
-      return;
-    }
-    if (window.confirm(`${userEmail} kullanıcısının anket yanıtını silmek istediğinize emin misiniz?`)) {
-      try {
-        await deleteSurveyResponse(targetUserId);
+  const executeDelete = async (targetUserId) => {
+    if (!targetUserId) return;
+    setDeletingId(targetUserId);
+    setDeleteStatus(prev => ({ ...prev, [targetUserId]: null }));
+
+    try {
+      await deleteSurveyResponse(targetUserId);
+      setDeleteStatus(prev => ({ ...prev, [targetUserId]: { status: 'success', message: 'Yanıt silindi' } }));
+      setConfirmingId(null);
+      setDeletingId(null);
+
+      setTimeout(() => {
         setResponses(prev => prev.filter(r => (r.userRef || r.uid) !== targetUserId));
-        alert('Yanıt başarıyla silindi.');
-      } catch (err) {
-        alert(`Yanıt silinirken hata oluştu: ${err.message}`);
-      }
+        setUsers(prev => prev.map(u => u.uid === targetUserId ? { ...u, survey: null, surveySummary: null, lastSurveyId: null, videoProgress: null } : u));
+      }, 700);
+
+    } catch (err) {
+      setDeletingId(null);
+      setDeleteStatus(prev => ({ ...prev, [targetUserId]: { status: 'error', message: err.message || 'Silme başarısız' } }));
     }
   };
 
@@ -740,15 +749,74 @@ const SurveyResponsesPanel = () => {
                         )}
                       </div>
 
-                      {/* Action Toolbar */}
-                      <div className="pt-3 border-t border-surface-border flex justify-end">
-                        <button
-                          onClick={() => handleDeleteResponse(resp.userRef || resp.uid, user?.email || resp.userEmail || 'Bilinmiyor')}
-                          className="px-3 py-1.5 rounded text-xs font-medium text-error hover:bg-error/10 border border-error/30 transition flex items-center gap-1.5"
-                        >
-                          <span className="material-symbols-rounded text-base">delete</span>
-                          <span>Yanıtı Sil</span>
-                        </button>
+                      {/* Action Toolbar with Inline Interactive Deletion */}
+                      <div className="pt-3 border-t border-surface-border flex items-center justify-end">
+                        {(() => {
+                          const targetId = resp.userRef || resp.uid;
+                          const currentStatus = deleteStatus[targetId];
+
+                          if (currentStatus?.status === 'success') {
+                            return (
+                              <div className="px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-1.5 animate-fade-in">
+                                <span className="material-symbols-rounded text-base">check_circle</span>
+                                <span>Yanıt Silindi</span>
+                              </div>
+                            );
+                          }
+
+                          if (confirmingId === targetId) {
+                            return (
+                              <div className="flex flex-wrap items-center gap-2 animate-fade-in bg-surface p-1.5 rounded-lg border border-error/30 shadow-xs">
+                                <span className="text-xs text-error font-medium pl-1">
+                                  Bu yanıt silinsin mi?
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    onClick={() => executeDelete(targetId)}
+                                    disabled={deletingId === targetId}
+                                    className="px-3 py-1 rounded bg-error text-white text-xs font-semibold hover:bg-error/90 disabled:opacity-50 transition flex items-center gap-1.5 shadow-xs"
+                                  >
+                                    {deletingId === targetId ? (
+                                      <>
+                                        <span className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                                        <span>Siliniyor...</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <span className="material-symbols-rounded text-sm">delete</span>
+                                        <span>Evet, Sil</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    onClick={() => setConfirmingId(null)}
+                                    disabled={deletingId === targetId}
+                                    className="px-2.5 py-1 rounded border border-surface-border text-xs text-on-surface-variant hover:bg-surface-subtle transition"
+                                  >
+                                    İptal
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div className="flex items-center gap-2">
+                              {currentStatus?.status === 'error' && (
+                                <span className="text-xs text-error font-mono">
+                                  {currentStatus.message}
+                                </span>
+                              )}
+                              <button
+                                onClick={() => setConfirmingId(targetId)}
+                                className="px-3 py-1.5 rounded text-xs font-medium text-error hover:bg-error/10 border border-error/30 transition flex items-center gap-1.5"
+                              >
+                                <span className="material-symbols-rounded text-base">delete</span>
+                                <span>Yanıtı Sil</span>
+                              </button>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                     </div>
