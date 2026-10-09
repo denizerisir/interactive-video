@@ -372,6 +372,24 @@ export const getSurveyResponses = async (surveyId = ACTIVE_SURVEY_ID) => {
   return snapshot.docs.map((d) => ({ uid: d.id, ...d.data() }))
 }
 
+export const deleteSurveyResponse = async (userId, surveyId = ACTIVE_SURVEY_ID) => {
+  if (!userId) throw new Error('userId gerekli')
+  try {
+    await deleteDoc(doc(db, 'surveys', surveyId, 'responses', userId))
+    try {
+      await updateDoc(doc(db, 'users', userId), {
+        lastSurveyId: deleteField(),
+        surveySummary: deleteField(),
+      })
+    } catch {
+      // ignore
+    }
+    return true
+  } catch (error) {
+    throw new Error(`Anket yanıtı silinemedi: ${error.message}`)
+  }
+}
+
 export const migrateLegacySurveys = async (surveyId = ACTIVE_SURVEY_ID) => {
   try {
     const usersSnap = await getDocs(collection(db, 'users'))

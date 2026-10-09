@@ -73,11 +73,32 @@ const VideoPlayer = ({ selectedGroup }) => {
   const [choiceMade, setChoiceMade] = useState(false)
   const [surveyConfig, setSurveyConfig] = useState(null)
 
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isMuted, setIsMuted] = useState(false)
+  const [volume, setVolume] = useState(1)
   const videoRef = useRef(null)
   const containerRef = useRef(null)
   const playPromiseRef = useRef(null)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   const TOTAL_STAGES = videoStages + surveyStageCount + 1
+
+  const toggleMute = useCallback(() => {
+    triggerHaptic(15)
+    if (videoRef.current) {
+      const nextMuted = !videoRef.current.muted
+      videoRef.current.muted = nextMuted
+      setIsMuted(nextMuted)
+    }
+  }, [])
+
+  const handleVolumeChange = useCallback((e) => {
+    const val = parseFloat(e.target.value)
+    setVolume(val)
+    if (videoRef.current) {
+      videoRef.current.volume = val
+      videoRef.current.muted = val === 0
+      setIsMuted(val === 0)
+    }
+  }, [])
 
   const safePlay = useCallback(async () => {
     const video = videoRef.current
@@ -531,7 +552,7 @@ const VideoPlayer = ({ selectedGroup }) => {
           }
         } else if (e.key === 'm' || e.key === 'M') {
           e.preventDefault()
-          videoRef.current.muted = !videoRef.current.muted
+          toggleMute()
         } else if (e.key === 'f' || e.key === 'F') {
           e.preventDefault()
           toggleFullscreen()
@@ -541,7 +562,7 @@ const VideoPlayer = ({ selectedGroup }) => {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPlaying, showSurvey, showMenu, showRestartDialog, showResumeDialog, useDynamicVideos, dynamicVideos, currentStage, makeChoice, safePlay, safePause])
+  }, [isPlaying, showSurvey, showMenu, showRestartDialog, showResumeDialog, useDynamicVideos, dynamicVideos, currentStage, makeChoice, safePlay, safePause, toggleMute])
 
   // Fullscreen change sync
   useEffect(() => {
@@ -693,14 +714,38 @@ const VideoPlayer = ({ selectedGroup }) => {
           </div>
         </div>
 
-        {/* Fullscreen toggle inside player */}
-        <div className="absolute top-4 right-4 z-20">
+        {/* Top Right Controls Overlay (Audio Control & Fullscreen) */}
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+          {/* Volume Control */}
+          <div className="flex items-center gap-1.5 bg-black/75 hover:bg-black/90 px-2.5 py-1.5 rounded-lg border border-white/15 backdrop-blur-sm transition shadow-sm">
+            <button
+              onClick={toggleMute}
+              className="text-white/90 hover:text-white transition flex items-center justify-center"
+              title={isMuted || volume === 0 ? 'Sesi Aç (M)' : 'Sesi Kapat (M)'}
+            >
+              <span className="material-symbols-rounded text-lg">
+                {isMuted || volume === 0 ? 'volume_off' : volume < 0.5 ? 'volume_down' : 'volume_up'}
+              </span>
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={isMuted ? 0 : volume}
+              onChange={handleVolumeChange}
+              className="w-16 sm:w-20 h-1.5 accent-brand bg-white/30 rounded-lg cursor-pointer transition-opacity"
+              title={`Ses Düzeyi: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
+            />
+          </div>
+
+          {/* Fullscreen toggle inside player */}
           <button
             onClick={toggleFullscreen}
-            className="p-2 bg-black/60 hover:bg-black/80 text-white/90 hover:text-white rounded-lg border border-white/10 transition"
+            className="p-1.5 sm:p-2 bg-black/75 hover:bg-black/90 text-white/90 hover:text-white rounded-lg border border-white/15 backdrop-blur-sm transition shadow-sm flex items-center justify-center"
             title={isFullscreen ? 'Tam Ekrandan Çık (F)' : 'Tam Ekran (F)'}
           >
-            <span className="material-symbols-rounded text-xl">{isFullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
+            <span className="material-symbols-rounded text-lg sm:text-xl">{isFullscreen ? 'fullscreen_exit' : 'fullscreen'}</span>
           </button>
         </div>
 

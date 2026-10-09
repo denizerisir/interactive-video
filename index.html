@@ -16,8 +16,16 @@
 <body>
   <div id="root"></div>
   <script>
-    // Sayfa yüklenirken hemen dark mode ekle
-    document.documentElement.classList.add('dark')
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('theme');
+        if (savedTheme === 'dark' || (!savedTheme && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      } catch (e) {}
+    })();
   </script>
   <script type="module" src="/src/main.jsx"></script>
 </body>

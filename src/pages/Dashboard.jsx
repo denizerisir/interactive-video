@@ -67,7 +67,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
 
   return (
     <div className="min-h-screen bg-canvas text-on-surface flex flex-col font-sans transition-colors">
-      
+
       {/* Top Navigation */}
       <nav className="fixed top-0 w-full z-40 bg-surface border-b border-surface-border px-4 sm:px-8 py-3 flex justify-between items-center shadow-xs">
         <div className="flex items-center gap-3">
@@ -130,7 +130,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
           /* Participant Briefing & Start Screen */
           <div className="w-full max-w-xl bg-surface border border-surface-border rounded-xl shadow-sm p-6 sm:p-8 my-auto">
             <div className="space-y-5">
-              
+
               <div className="flex items-center justify-between border-b border-surface-border pb-3">
                 <span className="text-xs font-medium text-on-surface-variant">
                   Araştırma Oturumu
@@ -157,7 +157,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
                     <span>1. Ses Düzeyi</span>
                   </div>
                   <p className="text-xs text-on-surface-variant">
-                    Lütfen sesinizin duyulur olduğundan emin olun.
+                    Lütfen sesin duyulur olduğundan emin olun.
                   </p>
                 </div>
 

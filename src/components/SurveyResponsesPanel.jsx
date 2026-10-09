@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAllUsers, getSurveyConfig, getSurveyResponses } from '../services/database.service.js';
+import { deleteSurveyResponse, getAllUsers, getSurveyConfig, getSurveyResponses } from '../services/database.service.js';
 
 const SurveyResponsesPanel = () => {
   const [responses, setResponses] = useState([]);
@@ -90,17 +90,18 @@ const SurveyResponsesPanel = () => {
     return video?.label || `Aşama ${stageNum}`;
   };
 
-  const handleDeleteResponse = async (idx, userEmail) => {
+  const handleDeleteResponse = async (targetUserId, userEmail) => {
+    if (!targetUserId) {
+      alert('Kullanıcı ID bulunamadı.');
+      return;
+    }
     if (window.confirm(`${userEmail} kullanıcısının anket yanıtını silmek istediğinize emin misiniz?`)) {
       try {
-        const responseToDelete = responses[idx];
-        if (responseToDelete?.id) {
-          // Firebase delete if supported or local state remove
-          setResponses(prev => prev.filter((_, i) => i !== idx));
-          alert('Yanıt başarıyla silindi.');
-        }
+        await deleteSurveyResponse(targetUserId);
+        setResponses(prev => prev.filter(r => (r.userRef || r.uid) !== targetUserId));
+        alert('Yanıt başarıyla silindi.');
       } catch (err) {
-        alert('Yanıt silinirken hata oluştu.');
+        alert(`Yanıt silinirken hata oluştu: ${err.message}`);
       }
     }
   };
@@ -742,7 +743,7 @@ const SurveyResponsesPanel = () => {
                       {/* Action Toolbar */}
                       <div className="pt-3 border-t border-surface-border flex justify-end">
                         <button
-                          onClick={() => handleDeleteResponse(idx, user?.email || resp.userEmail || 'Bilinmiyor')}
+                          onClick={() => handleDeleteResponse(resp.userRef || resp.uid, user?.email || resp.userEmail || 'Bilinmiyor')}
                           className="px-3 py-1.5 rounded text-xs font-medium text-error hover:bg-error/10 border border-error/30 transition flex items-center gap-1.5"
                         >
                           <span className="material-symbols-rounded text-base">delete</span>
