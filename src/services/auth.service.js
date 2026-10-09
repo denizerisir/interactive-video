@@ -15,7 +15,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
-import { getCategoryCount, getLastRegisteredGroup } from './database.service.js'
+import { assignUserCohortAtomic } from './database.service.js'
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
@@ -28,34 +28,9 @@ export const registerUser = async (email, password, fullName, age, education, in
       category = 'AB'
     }
 
-    // Kategori limitini kontrol et (100 kişi)
-    try {
-      const categoryCount = await getCategoryCount(category)
-      if (categoryCount >= 100) {
-        throw new Error(`${category} kategorisi için kayıt kotası dolmuştur (100/100). Lütfen daha sonra tekrar deneyin.`)
-      }
-    } catch (error) {
-      if (error.message.includes('kotası')) {
-        throw error
-      }
-    }
-
-    // Grup atama: Son kayda bak, tersini ata
-    let group = 'Kontrol'
-    let lastGroup = null
-    try {
-      lastGroup = await getLastRegisteredGroup()
-    } catch {
-      lastGroup = null
-    }
-
-    if (lastGroup === 'Kontrol') {
-      group = 'Deney'
-    } else if (lastGroup === 'Deney') {
-      group = 'Kontrol'
-    } else {
-      group = 'Kontrol' // İlk kullanıcı Kontrol
-    }
+    // Atomik Kota ve Grup Ataması (Firestore Transaction)
+    const cohortResult = await assignUserCohortAtomic(category)
+    const group = cohortResult?.group || 'Kontrol'
 
     const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
     const user = userCredential.user

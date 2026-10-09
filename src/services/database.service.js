@@ -1,15 +1,18 @@
-// Kullanıcıyı tamamen sil
 import {
-  collection, deleteDoc, deleteField, doc, getDoc,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
   getDocs,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
-  updateDoc
+  updateDoc,
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
-
 
 export const deleteUser = async (userId) => {
   try {
@@ -20,6 +23,7 @@ export const deleteUser = async (userId) => {
 }
 
 const ACTIVE_SURVEY_ID = 'current'
+const PENDING_SYNC_KEY = 'iv_pending_surveys'
 
 export const recordChoice = async (userId, stage, choice, finalResult) => {
   try {
@@ -68,9 +72,9 @@ export const getAllUsers = async () => {
     const usersQuery = query(collection(db, 'users'))
     const snapshot = await getDocs(usersQuery)
 
-    return snapshot.docs.map((doc) => ({
-      uid: doc.id,
-      ...doc.data(),
+    return snapshot.docs.map((d) => ({
+      uid: d.id,
+      ...d.data(),
     }))
   } catch (error) {
     throw new Error(`Kullanıcılar yüklenemedi: ${error.message}`)
@@ -109,9 +113,8 @@ export const getCategoryCount = async (category) => {
   try {
     const usersQuery = query(collection(db, 'users'))
     const snapshot = await getDocs(usersQuery)
-    // Admin grubundaki kullanıcıları sayma
-    const count = snapshot.docs.filter(doc => {
-      const data = doc.data()
+    const count = snapshot.docs.filter(d => {
+      const data = d.data()
       return data.type === category && data.group !== 'Admin'
     }).length
     return count
@@ -124,8 +127,8 @@ export const getGroupCount = async (category, group) => {
   try {
     const usersQuery = query(collection(db, 'users'))
     const snapshot = await getDocs(usersQuery)
-    const count = snapshot.docs.filter(doc => {
-      const data = doc.data()
+    const count = snapshot.docs.filter(d => {
+      const data = d.data()
       return data.type === category && data.group === group
     }).length
     return count
@@ -134,25 +137,78 @@ export const getGroupCount = async (category, group) => {
   }
 }
 
+// Atomik Kota ve Grup Atama (Firestore Transaction)
+export const assignUserCohortAtomic = async (category) => {
+  const metricsDocRef = doc(db, 'system_metrics', 'cohort_counters')
+  try {
+    const result = await runTransaction(db, async (transaction) => {
+      const metricsDoc = await transaction.get(metricsDocRef)
+      let data = {
+        count_AB: 0,
+        count_C1: 0,
+        lastGroup_AB: null,
+        lastGroup_C1: null,
+      }
+
+      if (metricsDoc.exists()) {
+        data = { ...data, ...metricsDoc.data() }
+      }
+
+      const countKey = `count_${category}`
+      const lastGroupKey = `lastGroup_${category}`
+      const currentCount = data[countKey] || 0
+
+      if (currentCount >= 100) {
+        throw new Error(`${category} kategorisi için kayıt kotası dolmuştur (100/100).`)
+      }
+
+      const lastGroup = data[lastGroupKey]
+      const nextGroup = lastGroup === 'Kontrol' ? 'Deney' : 'Kontrol'
+
+      transaction.set(metricsDocRef, {
+        [countKey]: currentCount + 1,
+        [lastGroupKey]: nextGroup,
+        updatedAt: serverTimestamp(),
+      }, { merge: true })
+
+      return {
+        group: nextGroup,
+        assignedCount: currentCount + 1,
+      }
+    })
+
+    return result
+  } catch (error) {
+    // Transaction hatası durumunda güvenli fallback
+    if (error.message?.includes('kotası dolmuştur')) {
+      throw error
+    }
+    const lastGroup = await getLastRegisteredGroup(category).catch(() => null)
+    return {
+      group: lastGroup === 'Kontrol' ? 'Deney' : 'Kontrol',
+      assignedCount: null,
+    }
+  }
+}
+
 // Verilen kategori için en son kaydın hangi gruba ait olduğunu döndürür (Kontrol / Deney)
 export const getLastRegisteredGroup = async (category) => {
   try {
-    // group_assignments koleksiyonundan son atanan grubu çek
     const groupQuery = query(
       collection(db, 'group_assignments'),
       orderBy('createdAt', 'desc')
-    );
-    const snapshot = await getDocs(groupQuery);
-    if (snapshot.empty) return null;
+    )
+    const snapshot = await getDocs(groupQuery)
+    if (snapshot.empty) return null
     for (const docSnap of snapshot.docs) {
-      const data = docSnap.data();
+      const data = docSnap.data()
       if ((!category || data?.category === category) && (data?.group === 'Kontrol' || data?.group === 'Deney')) {
-        return data.group;
+        return data.group
       }
     }
-    return null;
+    return null
   } catch (error) {
-    throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`);
+    throw new Error(`Son kayıt grubuna ulaşılamadı: ${error.message}`)
   }
 }
 
@@ -160,46 +216,41 @@ export const deleteTestUsers = async () => {
   try {
     const usersQuery = query(collection(db, 'users'))
     const snapshot = await getDocs(usersQuery)
-
     let deletedCount = 0
 
     for (const docSnap of snapshot.docs) {
       const data = docSnap.data()
-      // @videodeney.com ile biten emailleri sil
       if (data.email && data.email.endsWith('@videodeney.com')) {
-        // Firestore'dan sil
         await deleteDoc(doc(db, 'users', docSnap.id))
         deletedCount++
-
-        // Firebase Auth'tan da silebilmek için uid varsa, Admin SDK gerekir
-        // Client-side'da direkt silemeyiz, ancak Firestore'da uid kaydettikten sonra
-        // backend/admin script ile silebiliriz
-        if (data.uid) {
-          // Admin script ile Auth'tan silinebilir
-        }
       }
     }
 
     return deletedCount
   } catch (error) {
-
     throw new Error(`Test kullanıcıları silinemedi: ${error.message}`)
   }
 }
 
+// Offline Kuyruk ve Otomatik Senkronizasyon ile Anket Kaydı
 export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, response, userMeta = {} }) => {
   if (!userId) throw new Error('userId gerekli')
-  try {
-    // responses koleksiyonuna yaz
-    await setDoc(doc(db, 'surveys', surveyId, 'responses', userId), {
-      ...response,
-      userRef: userId,
-      userEmail: userMeta.email || null,
-      userType: userMeta.type || null,
-      submittedAt: serverTimestamp(),
-    }, { merge: true })
 
-    // kullanıcı dokümanına özet bırak
+  const payload = {
+    ...response,
+    userRef: userId,
+    userEmail: userMeta.email || null,
+    userType: userMeta.type || null,
+    submittedAt: serverTimestamp(),
+  }
+
+  try {
+    if (!navigator.onLine) {
+      throw new Error('OFFLINE')
+    }
+
+    await setDoc(doc(db, 'surveys', surveyId, 'responses', userId), payload, { merge: true })
+
     await setDoc(doc(db, 'users', userId), {
       lastSurveyId: surveyId,
       surveySummary: {
@@ -207,10 +258,82 @@ export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, 
         submittedAt: serverTimestamp(),
       }
     }, { merge: true })
-  } catch (error) {
 
-    throw new Error(`Anket kaydedilemedi: ${error.message}`)
+    return { success: true, offline: false }
+  } catch (error) {
+    // Offline ise veya ağ hatası aldıysa yerel kuyruğa yaz
+    try {
+      const pendingRaw = localStorage.getItem(PENDING_SYNC_KEY)
+      const pendingList = pendingRaw ? JSON.parse(pendingRaw) : []
+      pendingList.push({
+        surveyId,
+        userId,
+        response,
+        userMeta,
+        queuedAt: new Date().toISOString(),
+      })
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(pendingList))
+      return { success: true, offline: true }
+    } catch {
+      throw new Error(`Anket kaydedilemedi: ${error.message}`)
+    }
   }
+}
+
+// Bekleyen anket yanıtlarını Firestore ile senkronize et
+export const syncPendingSurveys = async () => {
+  try {
+    const pendingRaw = localStorage.getItem(PENDING_SYNC_KEY)
+    if (!pendingRaw) return 0
+    const pendingList = JSON.parse(pendingRaw)
+    if (!Array.isArray(pendingList) || pendingList.length === 0) return 0
+
+    let syncedCount = 0
+    const remaining = []
+
+    for (const item of pendingList) {
+      try {
+        await setDoc(doc(db, 'surveys', item.surveyId, 'responses', item.userId), {
+          ...item.response,
+          userRef: item.userId,
+          userEmail: item.userMeta?.email || null,
+          userType: item.userMeta?.type || null,
+          submittedAt: serverTimestamp(),
+          syncedFromOffline: true,
+        }, { merge: true })
+
+        await setDoc(doc(db, 'users', item.userId), {
+          lastSurveyId: item.surveyId,
+          surveySummary: {
+            surveyId: item.surveyId,
+            submittedAt: serverTimestamp(),
+          }
+        }, { merge: true })
+
+        syncedCount++
+      } catch {
+        remaining.push(item)
+      }
+    }
+
+    if (remaining.length > 0) {
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(remaining))
+    } else {
+      localStorage.removeItem(PENDING_SYNC_KEY)
+    }
+
+    return syncedCount
+  } catch (e) {
+    console.warn('[Sync] Offline kuyruk senkronizasyon hatası:', e)
+    return 0
+  }
+}
+
+// Otomatik internet bağlantısı dinleyicisi
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    syncPendingSurveys()
+  })
 }
 
 export const saveVideoProgress = async (userId, { currentStage, catCount, dogCount, finalResult, status }) => {
@@ -224,7 +347,6 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
       lastUpdated: serverTimestamp(),
     }
 
-    // Anket tamamlandığında tamamlanma tarihini ekle
     if (status === 'completed') {
       videoProgressData.completedAt = serverTimestamp()
     }
@@ -233,12 +355,10 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
       videoProgress: videoProgressData
     }, { merge: true })
   } catch (error) {
-
     throw new Error(`Video ilerleme kaydedilemedi: ${error.message}`)
   }
 }
 
-// Grup bazında survey config yükle
 export const getSurveyConfig = async (group = 'Tümü') => {
   const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
   const snap = await getDoc(doc(db, 'config', configId))
@@ -283,12 +403,10 @@ export const migrateLegacySurveys = async (surveyId = ACTIVE_SURVEY_ID) => {
 
     await Promise.all(migrations)
   } catch (error) {
-
     throw new Error(`Veri taşıma başarısız: ${error.message}`)
   }
 }
 
-// Grup bazında survey config kaydet
 export const saveSurveyConfig = async (config, group = 'Tümü') => {
   const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
   await setDoc(doc(db, 'config', configId), {
@@ -298,7 +416,6 @@ export const saveSurveyConfig = async (config, group = 'Tümü') => {
   }, { merge: true })
 }
 
-// Grup bazında survey config yayınla
 export const publishSurveyConfig = async (config, group = 'Tümü') => {
   const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
   await setDoc(doc(db, 'config', configId), {
@@ -309,22 +426,19 @@ export const publishSurveyConfig = async (config, group = 'Tümü') => {
   }, { merge: true })
 }
 
-
-
-// Hoş Geldiniz Mesajı Yönetimi
 export const getWelcomeMessage = async () => {
   try {
-    const docSnap = await getDoc(doc(db, 'config', 'welcome-message'));
+    const docSnap = await getDoc(doc(db, 'config', 'welcome-message'))
     if (docSnap.exists()) {
-      return docSnap.data();
+      return docSnap.data()
     }
     return {
-      title: 'İnteraktif Video',
+      title: 'İnteraktif Video Araştırma Çalışması',
       subtitle: 'Hoş Geldiniz',
       description: ''
-    };
+    }
   } catch (error) {
-    throw new Error(`Hoş Geldiniz Mesajı yükleme başarısız: ${error.message}`);
+    throw new Error(`Hoş Geldiniz Mesajı yükleme başarısız: ${error.message}`)
   }
 }
 
@@ -333,9 +447,9 @@ export const saveWelcomeMessage = async (message) => {
     await setDoc(doc(db, 'config', 'welcome-message'), {
       ...message,
       updatedAt: serverTimestamp(),
-    }, { merge: true });
-    return true;
+    }, { merge: true })
+    return true
   } catch (error) {
-    throw new Error(`Hoş Geldiniz Mesajı kaydetme başarısız: ${error.message}`);
+    throw new Error(`Hoş Geldiniz Mesajı kaydetme başarısız: ${error.message}`)
   }
 }

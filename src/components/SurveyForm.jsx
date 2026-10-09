@@ -1,6 +1,17 @@
 import { memo, useEffect, useState } from 'react'
 import { getSurveyConfig, saveSurveyResponse } from '../services/database.service.js'
 
+// Mobile haptic feedback helper
+const triggerHaptic = (pattern = 15) => {
+  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate(pattern)
+    } catch {
+      // ignore
+    }
+  }
+}
+
 const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser, userData }) => {
   const [customSurvey, setCustomSurvey] = useState(null)
   const [answers, setAnswers] = useState({})
@@ -8,6 +19,19 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [surveyLoading, setSurveyLoading] = useState(true)
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true)
+  const [savedOffline, setSavedOffline] = useState(false)
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true)
+    const handleOffline = () => setIsOnline(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
 
   useEffect(() => {
     const load = async () => {
@@ -60,14 +84,19 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
   }
 
   const handleChange = (id, value) => {
+    triggerHaptic(15)
     setAnswers(prev => ({ ...prev, [id]: value }))
     if (errors[id]) setErrors(prev => ({ ...prev, [id]: null }))
   }
 
   const handleSubmit = async () => {
-    if (!validate()) return
+    if (!validate()) {
+      triggerHaptic([30, 50, 30])
+      return
+    }
     if (isSubmitting || isSubmitted) return
     setIsSubmitting(true)
+    triggerHaptic(25)
     try {
       if (!currentUser?.uid) {
         alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
@@ -79,12 +108,17 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
         surveyVersion: customSurvey?.publishedAt || 'dynamic',
         finalResult: finalResult || null,
       }
-      await saveSurveyResponse({
+      const saveResult = await saveSurveyResponse({
         surveyId: customSurvey?.id || 'current',
         userId: currentUser.uid,
         response: payload,
         userMeta: { email: currentUser.email, type: userData?.type },
       })
+
+      if (saveResult?.offline) {
+        setSavedOffline(true)
+      }
+
       setIsSubmitting(false)
       setIsSubmitted(true)
       onPageComplete?.(payload)
@@ -128,9 +162,14 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
         <div className="w-12 h-12 rounded-full bg-brand text-white mx-auto flex items-center justify-center mb-3">
           <span className="material-symbols-rounded text-2xl">check</span>
         </div>
-        <h1 className="text-2xl font-bold text-on-surface mb-2">Yanıtlarınız Kaydedildi</h1>
+        <h1 className="text-2xl font-bold text-on-surface mb-2">
+          {savedOffline ? 'Yanıtlarınız Çevrimdışı Kaydedildi' : 'Yanıtlarınız Kaydedildi'}
+        </h1>
         <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-          Değerlendirmeniz ve video oturumu verileriniz başarıyla işlenmiştir.
+          {savedOffline 
+            ? 'İnternet bağlantınız koptuğu için yanıtlarınız güvenle cihazınızda depolandı. Bağlantı sağlandığında sunucuya otomatik olarak aktarılacaktır.'
+            : 'Değerlendirmeniz ve video oturumu verileriniz başarıyla işlenmiştir.'
+          }
         </p>
       </div>
     )
@@ -144,9 +183,17 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
           <h2 className="text-lg font-bold text-on-surface">Değerlendirme Formu</h2>
           <p className="text-xs text-on-surface-variant">Lütfen aşağıdaki soruları cevaplayınız.</p>
         </div>
-        <span className="px-2.5 py-1 rounded bg-surface border border-surface-border text-xs font-semibold text-brand">
-          {customSurvey.questions.length} Soru
-        </span>
+        <div className="flex items-center gap-2">
+          {!isOnline && (
+            <span className="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/30 text-xs font-mono font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              Çevrimdışı Mod
+            </span>
+          )}
+          <span className="px-2.5 py-1 rounded bg-surface border border-surface-border text-xs font-semibold text-brand font-mono">
+            {customSurvey.questions.length} Soru
+          </span>
+        </div>
       </div>
 
       <div className="p-5 sm:p-6 space-y-5">

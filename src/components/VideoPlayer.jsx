@@ -29,6 +29,17 @@ const normalizeVideoUrl = (rawUrl, fallbackIndex = 0) => {
   return `/videos/${trimmed}`
 }
 
+// Mobile haptic vibration helper
+const triggerHaptic = (pattern = 15) => {
+  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+    try {
+      navigator.vibrate(pattern)
+    } catch {
+      // Haptics not supported or blocked
+    }
+  }
+}
+
 const VideoPlayer = ({ selectedGroup }) => {
   const { currentUser, userData } = useAuth()
 
@@ -163,6 +174,7 @@ const VideoPlayer = ({ selectedGroup }) => {
   }, [userData, videoStages])
 
   const handleStart = async () => {
+    triggerHaptic(25)
     if (userData?.choice && !showRestartDialog) {
       setShowRestartDialog(true)
       return
@@ -307,7 +319,36 @@ const VideoPlayer = ({ selectedGroup }) => {
     safePlay()
   }, [getVideoSrc, safePlay])
 
+  // Pre-buffering URLs calculation for upcoming branches (zero-lag transition)
+  const upcomingPreloadUrls = useCallback(() => {
+    if (currentStage >= videoStages) return []
+    const urls = []
+    if (useDynamicVideos && dynamicVideos.length > 0) {
+      const currentVideo = dynamicVideos[currentStage]
+      if (currentVideo?.nextVideo1) {
+        const found1 = dynamicVideos.find(v => v.label === currentVideo.nextVideo1)
+        if (found1?.url) urls.push(normalizeVideoUrl(found1.url, 0))
+      }
+      if (currentVideo?.nextVideo2) {
+        const found2 = dynamicVideos.find(v => v.label === currentVideo.nextVideo2)
+        if (found2?.url) urls.push(normalizeVideoUrl(found2.url, 0))
+      }
+      if (urls.length === 0 && currentStage + 1 < dynamicVideos.length) {
+        const nextV = dynamicVideos[currentStage + 1]
+        if (nextV?.url) urls.push(normalizeVideoUrl(nextV.url, currentStage + 1))
+      }
+    } else {
+      const nextStage = currentStage + 1
+      if (nextStage < videoStages) {
+        urls.push(getVideoSrc(nextStage % 2 === 0 ? 'cat2' : 'cat'))
+        urls.push(getVideoSrc(nextStage % 2 === 0 ? 'dog2' : 'dog'))
+      }
+    }
+    return [...new Set(urls.filter(Boolean))]
+  }, [currentStage, videoStages, useDynamicVideos, dynamicVideos, getVideoSrc])()
+
   const makeChoice = useCallback(async (choice) => {
+    triggerHaptic(20)
     const newStage = currentStage + 1
     const newCatCount = catCount + (choice === 'Kedi' ? 1 : 0)
     const newDogCount = dogCount + (choice === 'Köpek' ? 1 : 0)
@@ -345,7 +386,6 @@ const VideoPlayer = ({ selectedGroup }) => {
     if (newStage < videoStages) {
       if (useDynamicVideos) {
         // Seçime göre ilgili videoya git
-        // choice parameter dynamicVideos[currentStage].nextVideo1 veya nextVideo2 (video label)
         const nextVideoLabel = choice
         const nextVideoIndex = dynamicVideos.findIndex(v => v.label === nextVideoLabel)
         if (nextVideoIndex !== -1) {
@@ -683,6 +723,19 @@ const VideoPlayer = ({ selectedGroup }) => {
             }
           }}
         />
+
+        {/* Pre-buffering hidden elements for seamless zero-lag branching */}
+        <div className="hidden" aria-hidden="true">
+          {upcomingPreloadUrls.map((url, i) => (
+            <video
+              key={`preload-${url}-${i}`}
+              src={url}
+              preload="auto"
+              muted
+              playsInline
+            />
+          ))}
+        </div>
 
         {/* Progress Bar */}
         {isPlaying && videoDuration > 0 && (

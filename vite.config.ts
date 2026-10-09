@@ -21,6 +21,7 @@ export default defineConfig({
     host: true,
   },
   build: {
+    emptyOutDir: false,
     chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
