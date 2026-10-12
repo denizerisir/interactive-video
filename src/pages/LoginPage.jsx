@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { loginUser, registerUser } from '../services/auth.service.js'
+import { determineUserCategory, loginUser, registerUser } from '../services/auth.service.js'
 import { getWelcomeMessage } from '../services/database.service.js'
 
 const LoginPage = ({ toggleTheme, isDark }) => {
@@ -34,9 +34,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   }, [])
 
   const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
-    const highEducation = ['Lisans', 'Yüksek Lisans', 'Doktora'].includes(educationLevel)
-    const highIncome = ['60000-90000', '90000+'].includes(incomeLevel)
-    return (highEducation && highIncome) ? 'AB' : 'C1'
+    return determineUserCategory(educationLevel, incomeLevel)
   }
 
   const generateEmailFromName = (name, educationLevel, incomeLevel) => {

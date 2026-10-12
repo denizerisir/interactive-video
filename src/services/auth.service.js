@@ -16,17 +16,13 @@ import {
 } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
 import { assignUserCohortAtomic } from './database.service.js'
+import { determineUserCategory } from '../utils/demographics.js'
+export { determineUserCategory }
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
   try {
     // Kategori otomatik ataması
-    let category = 'C1'
-    if (
-      (education === 'Lisans' || education === 'Yüksek Lisans' || education === 'Doktora') &&
-      (income === '60000-90000' || income === '90000+')
-    ) {
-      category = 'AB'
-    }
+    const category = determineUserCategory(education, income)
 
     // Atomik Kota ve Grup Ataması (Firestore Transaction)
     const cohortResult = await assignUserCohortAtomic(category)
@@ -49,7 +45,7 @@ export const registerUser = async (email, password, fullName, age, education, in
 
     const assignmentDebug = {
       category,
-      lastGroup: typeof lastGroup !== 'undefined' ? lastGroup : null,
+      cohortResult: cohortResult || null,
       chosenGroup: group,
       decidedAt: now,
     }
