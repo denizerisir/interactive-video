@@ -11,7 +11,13 @@ const isSafeHref = (rawHref) => {
   const trimmed = rawHref.trim()
   if (!trimmed) return false
   // Kontrol karakterlerini ve boşlukları kaldırarak protokol kontrolü yap
-  const normalized = trimmed.replace(/[\s\x00-\x1F\x7F]+/g, '').toLowerCase()
+  const normalized = Array.from(trimmed)
+    .filter((ch) => {
+      const code = ch.charCodeAt(0)
+      return code > 0x1F && code !== 0x7F && !/\s/.test(ch)
+    })
+    .join('')
+    .toLowerCase()
   if (normalized.startsWith('javascript:') || normalized.startsWith('data:') || normalized.startsWith('vbscript:')) {
     return false
   }

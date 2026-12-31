@@ -47,6 +47,7 @@ export const AuthProvider = ({ children }) => {
   }, [])
 
   useEffect(() => {
+    let isCancelled = false
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       const reqId = ++requestIdRef.current
       setCurrentUser(user)
@@ -55,11 +56,11 @@ export const AuthProvider = ({ children }) => {
         setLoading(true)
         try {
           const data = await getUserData(user.uid)
-          if (reqId === requestIdRef.current) {
+          if (!isCancelled && reqId === requestIdRef.current) {
             setUserData(data)
           }
         } catch {
-          if (reqId === requestIdRef.current) {
+          if (!isCancelled && reqId === requestIdRef.current) {
             setUserData(null)
           }
         }
@@ -67,13 +68,13 @@ export const AuthProvider = ({ children }) => {
         setUserData(null)
       }
 
-      if (reqId === requestIdRef.current) {
+      if (!isCancelled && reqId === requestIdRef.current) {
         setLoading(false)
       }
     })
 
     return () => {
-      requestIdRef.current++
+      isCancelled = true
       unsubscribe()
     }
   }, [])
