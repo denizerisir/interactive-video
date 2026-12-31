@@ -15,33 +15,47 @@ import {
   where,
 } from 'firebase/firestore'
 import { auth, db } from '../config/firebase.js'
-import { assignUserCohortAtomic } from './database.service.js'
+import { assignUserCohortAtomic, checkCohortQuotaAvailable } from './database.service.js'
 import { determineUserCategory } from '../utils/demographics.js'
 export { determineUserCategory }
 
 export const registerUser = async (email, password, fullName, age, education, income) => {
+  let createdUser = null
   try {
     // Kategori otomatik ataması
     const category = determineUserCategory(education, income)
+    const resolvedEmail = (email || '').trim() || `user_${Date.now()}@temp.local`
 
-    // Atomik Kota ve Grup Ataması (Firestore Transaction)
-    const cohortResult = await assignUserCohortAtomic(category)
+    // 1. Auth kaydından önce kota ön kontrolü (kota doluysa gereksiz Auth hesabı açılmaz)
+    await checkCohortQuotaAvailable(category)
+
+    // 2. Firebase Authentication kullanıcısını oluştur
+    const userCredential = await createUserWithEmailAndPassword(auth, resolvedEmail, password)
+    createdUser = userCredential.user
+
+    // 3. Atomik kota ve grup ataması (yarış durumunda Auth kullanıcısını geri al)
+    let cohortResult
+    try {
+      cohortResult = await assignUserCohortAtomic(category)
+    } catch (cohortError) {
+      await createdUser.delete().catch(() => {})
+      throw cohortError
+    }
+
     const group = cohortResult?.group || 'Kontrol'
+    const now = Timestamp.now()
 
-    const userCredential = await createUserWithEmailAndPassword(auth, email || `user_${Date.now()}@temp.local`, password)
-    const user = userCredential.user
-
-    // group_assignments koleksiyonuna kayıt ekle
+    // 4. group_assignments koleksiyonuna kategori ve userId ile kayıt ekle
     try {
       await setDoc(doc(collection(db, 'group_assignments')), {
         group,
+        category,
+        userId: createdUser.uid,
         createdAt: serverTimestamp(),
       })
     } catch (e) {
       console.error('[registerUser] group_assignments ekleme hatası:', e)
     }
-
-    const now = Timestamp.now()
 
     const assignmentDebug = {
       category,
@@ -49,25 +63,22 @@ export const registerUser = async (email, password, fullName, age, education, in
       chosenGroup: group,
       decidedAt: now,
     }
-    try {
-      await setDoc(doc(db, 'users', user.uid), { assignmentDebug }, { merge: true })
-    } catch (dbgErr) {
-      console.warn('Assignment debug write failed:', dbgErr.message)
-    }
 
-    const isApproved = true
-
-    await setDoc(doc(db, 'users', user.uid), {
-      email: email || `user_${Date.now()}@temp.local`,
+    // 5. users/{uid} belgesini assignmentDebug dahil tek atomik yazmayla oluştur
+    await setDoc(doc(db, 'users', createdUser.uid), {
+      email: resolvedEmail,
       fullName,
       age,
       education,
       income,
       type: category,
       group,
-      isApproved,
+      isApproved: true,
+      assignmentDebug,
       createdAt: now,
     })
+
+    return createdUser
   } catch (error) {
     throw new Error(`Kayıt başarısız: ${error.message}`)
   }
@@ -77,7 +88,7 @@ export const loginUser = async (emailOrName, password) => {
   try {
     let email = emailOrName
 
-    // Eğer e-mail değilse Ad/Soyadla arama yap
+    // Eğer e-mail değilse Ad/Soyadla e-posta bul, her zaman Firebase Auth ile doğrula
     if (!emailOrName.includes('@')) {
       const q = query(collection(db, 'users'), where('fullName', '==', emailOrName))
       const querySnapshot = await getDocs(q)
@@ -87,10 +98,8 @@ export const loginUser = async (emailOrName, password) => {
       }
 
       const userData = querySnapshot.docs[0].data()
-
-      // Test kullanıcıları için şifre kontrolü
-      if (userData.password && userData.password === password) {
-        return { uid: querySnapshot.docs[0].id, ...userData }
+      if (!userData?.email) {
+        throw new Error('Kullanıcı e-posta bilgisi bulunamadı')
       }
 
       email = userData.email
@@ -114,8 +123,11 @@ export const logoutUser = async () => {
 // Helper: Move Admin user(s) to the end of the array
 export function moveAdminToEnd(users) {
   if (!Array.isArray(users)) return users
-  const admins = users.filter(u => (u.type === 'AB' && (u.fullName?.toLowerCase() === 'admin' || u.email === 'test@test.com')))
-  const others = users.filter(u => !admins.includes(u))
+  const isAdminUser = (u) =>
+    u.group === 'Admin' ||
+    (u.type === 'AB' && (u.fullName?.toLowerCase() === 'admin' || u.email === 'test@test.com'))
+  const admins = users.filter(isAdminUser)
+  const others = users.filter((u) => !isAdminUser(u))
   return [...others, ...admins]
 }
 

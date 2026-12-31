@@ -31,7 +31,38 @@ export const validateCohortQuota = (currentCount, maxQuota = 100) => {
   return true
 }
 
-export const FALLBACK_VIDEOS = ['/videos/1.mp4', '/videos/2.mp4', '/videos/3.mp4']
+export const FALLBACK_VIDEOS = [
+  '/videos/video-sky.mp4',
+  '/videos/video-cat.mp4',
+  '/videos/video-dog.mp4',
+  '/videos/video-cat-2.mp4',
+  '/videos/video-dog-2.mp4',
+]
+
+export const generateParticipantEmail = (fullName, education, income) => {
+  if (!fullName || typeof fullName !== 'string') return ''
+  const transliterated = fullName
+    .replace(/Ç/g, 'c')
+    .replace(/ç/g, 'c')
+    .replace(/Ğ/g, 'g')
+    .replace(/ğ/g, 'g')
+    .replace(/İ/g, 'i')
+    .replace(/I/g, 'i')
+    .replace(/ı/g, 'i')
+    .replace(/Ö/g, 'o')
+    .replace(/ö/g, 'o')
+    .replace(/Ş/g, 's')
+    .replace(/ş/g, 's')
+    .replace(/Ü/g, 'u')
+    .replace(/ü/g, 'u')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+
+  if (!transliterated) return ''
+  const category = determineUserCategory(education, income)
+  const prefix = category === 'AB' ? 'ab' : 'c1'
+  return `${prefix}_${transliterated}@videodeney.com`
+}
 
 export const normalizeVideoUrl = (rawUrl, fallbackIndex = 0) => {
   if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {

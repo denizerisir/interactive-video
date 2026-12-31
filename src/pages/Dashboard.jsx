@@ -13,6 +13,7 @@ const Dashboard = ({ toggleTheme, isDark }) => {
   const [showGroupSelection, setShowGroupSelection] = useState(false)
   const [selectedGroup, setSelectedGroup] = useState(null)
   const [welcomeMessage, setWelcomeMessage] = useState(null)
+  const [dismissPortraitNotice, setDismissPortraitNotice] = useState(false)
 
   useEffect(() => {
     const loadWelcome = async () => {
@@ -249,19 +250,35 @@ const Dashboard = ({ toggleTheme, isDark }) => {
         ) : (
           /* Video Player Container */
           <div className="w-full max-w-5xl mx-auto">
-            <VideoPlayer toggleTheme={toggleTheme} isDark={isDark} selectedGroup={selectedGroup} />
+            <VideoPlayer
+              toggleTheme={toggleTheme}
+              isDark={isDark}
+              selectedGroup={selectedGroup}
+              onBack={() => {
+                setShowVideo(false)
+                setSelectedGroup(null)
+              }}
+            />
           </div>
         )}
       </main>
 
-      {/* Landscape Warning on Mobile */}
-      <div className="md:hidden fixed inset-0 bg-canvas z-50 flex flex-col items-center justify-center p-6 text-center portrait:flex landscape:hidden">
-        <span className="material-symbols-rounded text-3xl text-brand mb-2">screen_rotation</span>
-        <h3 className="text-lg font-bold text-on-surface mb-1">Yatay Ekran Gerekli</h3>
-        <p className="text-xs text-on-surface-variant max-w-xs">
-          Videoyu daha rahat izlemek için cihazınızı lütfen yatay konuma getirin.
-        </p>
-      </div>
+      {/* Landscape Hint on Mobile (only during active video, dismissible) */}
+      {showVideo && !dismissPortraitNotice && (
+        <div className="md:hidden fixed inset-0 bg-canvas/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-6 text-center portrait:flex landscape:hidden">
+          <span className="material-symbols-rounded text-3xl text-brand mb-2">screen_rotation</span>
+          <h3 className="text-lg font-bold text-on-surface mb-1">Yatay Ekran Önerilir</h3>
+          <p className="text-xs text-on-surface-variant max-w-xs mb-4">
+            Videoyu daha rahat izlemek için cihazınızı yatay konuma getirebilirsiniz.
+          </p>
+          <button
+            onClick={() => setDismissPortraitNotice(true)}
+            className="px-4 py-2 rounded-lg text-xs font-semibold bg-surface border border-surface-border text-on-surface hover:border-brand transition"
+          >
+            Yine de Devam Et
+          </button>
+        </div>
+      )}
     </div>
   )
 }

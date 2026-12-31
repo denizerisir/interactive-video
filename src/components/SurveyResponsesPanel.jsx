@@ -1,20 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteSurveyResponse, getAllUsers, getSurveyConfig, getSurveyResponses } from '../services/database.service.js';
+import { buildSurveyCsv } from '../utils/surveyExport.js';
 
 const SurveyResponsesPanel = () => {
   const [responses, setResponses] = useState([]);
   const [users, setUsers] = useState([]);
   const [surveyConfigs, setSurveyConfigs] = useState({});
   const [loading, setLoading] = useState(true);
-  const [expanded, setExpanded] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [expandedId, setExpandedId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCohort, setSelectedCohort] = useState('Tümü');
   const [confirmingId, setConfirmingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteStatus, setDeleteStatus] = useState({});
+  const [activeView, setActiveView] = useState('list'); // 'list' | 'analytics'
+  const deleteTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [resp, allUsers, configTumu, configKontrol, configDeney] = await Promise.all([
         getSurveyResponses(),
@@ -32,8 +43,9 @@ const SurveyResponsesPanel = () => {
       setSurveyConfigs(configs);
       setUsers(allUsers || []);
 
-      const enrichedResponses = (resp || []).map(response => {
-        const userData = allUsers?.find(u => u.uid === (response.userRef || response.uid));
+      const userLookup = new Map((allUsers || []).map((u) => [u.uid, u]));
+      const enrichedResponses = (resp || []).map((response) => {
+        const userData = userLookup.get(response.userRef || response.uid);
         const videoChoices = {};
         if (userData) {
           for (let i = 1; i <= 15; i++) {
@@ -45,15 +57,14 @@ const SurveyResponsesPanel = () => {
         }
         return {
           ...response,
-          videoChoices: videoChoices,
+          videoChoices,
           videoProgress: userData?.videoProgress || null,
         };
       });
       setResponses(enrichedResponses);
-
     } catch (error) {
-      console.error("Failed to load survey responses data:", error);
-      alert('Anket yanıt verileri yüklenirken bir hata oluştu.');
+      console.error('Failed to load survey responses data:', error);
+      setLoadError('Anket yanıt verileri yüklenirken bir hata oluştu.');
     } finally {
       setLoading(false);
     }
@@ -63,124 +74,90 @@ const SurveyResponsesPanel = () => {
     loadData();
   }, [loadData]);
 
-  const commonQuestions = Array.isArray(surveyConfigs['Tümü']?.questions)
-    ? surveyConfigs['Tümü'].questions
-    : [];
+  // O(1) kullanıcı araması için Map
+  const usersMap = useMemo(() => {
+    const map = new Map();
+    users.forEach((u) => map.set(u.uid, u));
+    return map;
+  }, [users]);
 
-  const questionOrderMap = new Map();
-  commonQuestions.forEach((q, index) => {
-    if (q?.id) {
-      questionOrderMap.set(q.id, index);
-    }
-  });
+  const commonQuestions = useMemo(
+    () => (Array.isArray(surveyConfigs['Tümü']?.questions) ? surveyConfigs['Tümü'].questions : []),
+    [surveyConfigs]
+  );
 
-  const sortAnswersByQuestionOrder = (entries) => {
-    return entries.sort(([keyA], [keyB]) => {
-      const orderA = questionOrderMap.has(keyA) ? questionOrderMap.get(keyA) : Number.POSITIVE_INFINITY;
-      const orderB = questionOrderMap.has(keyB) ? questionOrderMap.get(keyB) : Number.POSITIVE_INFINITY;
-      if (orderA !== orderB) return orderA - orderB;
-      return keyA.localeCompare(keyB);
+  const questionOrderMap = useMemo(() => {
+    const map = new Map();
+    commonQuestions.forEach((q, index) => {
+      if (q?.id) map.set(q.id, index);
     });
-  };
+    return map;
+  }, [commonQuestions]);
 
-  const getVideosForGroup = (groupName) => {
-    const config = surveyConfigs?.[groupName] || surveyConfigs?.['Tümü'];
-    return Array.isArray(config?.videos) ? config.videos : [];
-  };
+  const sortAnswersByQuestionOrder = useCallback(
+    (entries) => {
+      return [...entries].sort(([keyA], [keyB]) => {
+        const orderA = questionOrderMap.has(keyA) ? questionOrderMap.get(keyA) : Number.POSITIVE_INFINITY;
+        const orderB = questionOrderMap.has(keyB) ? questionOrderMap.get(keyB) : Number.POSITIVE_INFINITY;
+        if (orderA !== orderB) return orderA - orderB;
+        return keyA.localeCompare(keyB);
+      });
+    },
+    [questionOrderMap]
+  );
 
-  const getVideoLabel = (stageNum, videosForGroup) => {
+  const getVideosForGroup = useCallback(
+    (groupName) => {
+      const config = surveyConfigs?.[groupName] || surveyConfigs?.['Tümü'];
+      return Array.isArray(config?.videos) ? config.videos : [];
+    },
+    [surveyConfigs]
+  );
+
+  const getVideoLabel = useCallback((stageNum, videosForGroup) => {
     const video = videosForGroup[stageNum - 1];
     return video?.label || `Aşama ${stageNum}`;
-  };
+  }, []);
 
   const executeDelete = async (targetUserId) => {
     if (!targetUserId) return;
     setDeletingId(targetUserId);
-    setDeleteStatus(prev => ({ ...prev, [targetUserId]: null }));
+    setDeleteStatus((prev) => ({ ...prev, [targetUserId]: null }));
 
     try {
       await deleteSurveyResponse(targetUserId);
-      setDeleteStatus(prev => ({ ...prev, [targetUserId]: { status: 'success', message: 'Yanıt silindi' } }));
+      setDeleteStatus((prev) => ({ ...prev, [targetUserId]: { status: 'success', message: 'Yanıt silindi' } }));
       setConfirmingId(null);
       setDeletingId(null);
 
-      setTimeout(() => {
-        setResponses(prev => prev.filter(r => (r.userRef || r.uid) !== targetUserId));
-        setUsers(prev => prev.map(u => u.uid === targetUserId ? { ...u, survey: null, surveySummary: null, lastSurveyId: null, videoProgress: null } : u));
+      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
+      deleteTimerRef.current = setTimeout(() => {
+        setResponses((prev) => prev.filter((r) => (r.userRef || r.uid) !== targetUserId));
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.uid === targetUserId
+              ? { ...u, survey: null, surveySummary: null, lastSurveyId: null, videoProgress: null }
+              : u
+          )
+        );
+        setExpandedId((prev) => (prev === targetUserId ? null : prev));
       }, 700);
-
     } catch (err) {
       setDeletingId(null);
-      setDeleteStatus(prev => ({ ...prev, [targetUserId]: { status: 'error', message: err.message || 'Silme başarısız' } }));
+      setDeleteStatus((prev) => ({
+        ...prev,
+        [targetUserId]: { status: 'error', message: err.message || 'Silme başarısız' },
+      }));
     }
-  };
-
-  const buildCsv = () => {
-    const maxChoiceIndex = responses.reduce((max, resp) => {
-      const keys = resp.videoChoices ? Object.keys(resp.videoChoices) : [];
-      const stageNums = keys
-        .filter(k => k.startsWith('choice_'))
-        .map(k => parseInt(k.split('_')[1], 10))
-        .filter(Number.isFinite);
-      const localMax = stageNums.length ? Math.max(...stageNums) : 0;
-      return Math.max(max, localMax);
-    }, 0);
-
-    const choiceHeaders = [];
-    for (let i = 1; i <= maxChoiceIndex; i++) {
-      choiceHeaders.push(`Aşama ${i} Video`);
-      choiceHeaders.push(`Aşama ${i} Seçim`);
-    }
-
-    const baseHeaders = ['Ad Soyad', 'E-posta', 'Grup', 'Kategori', 'Yaş', 'Eğitim', 'Gelir', 'Nihai Sonuç', 'Yanıt Tarihi'];
-    const questionHeaders = commonQuestions.map((q, idx) => q.label || q.id || `Soru ${idx + 1}`);
-    const headers = [...baseHeaders, ...questionHeaders, ...choiceHeaders];
-
-    const escapeCsv = (value) => {
-      if (value === null || value === undefined) return '';
-      const str = String(value);
-      if (/[",\n]/.test(str)) {
-        return '"' + str.replace(/"/g, '""') + '"';
-      }
-      return str;
-    };
-
-    const rows = responses.map(resp => {
-      const user = users.find(u => u.uid === (resp.userRef || resp.uid)) || {};
-      const groupName = user.group || resp.group || 'Tümü';
-      const videosForGroup = getVideosForGroup(groupName);
-      const answers = resp.answers && typeof resp.answers === 'object' ? resp.answers : {};
-
-      const baseValues = [
-        user.fullName || '-',
-        user.email || resp.userEmail || '-',
-        user.group || resp.group || '-',
-        user.type || '-',
-        user.age || '-',
-        user.education || '-',
-        user.income || '-',
-        resp.finalResult || resp.choice || '-',
-        resp.submittedAt ? new Date(resp.submittedAt.seconds ? resp.submittedAt.seconds * 1000 : resp.submittedAt).toLocaleString('tr-TR') : '-',
-      ];
-
-      const orderedAnswers = sortAnswersByQuestionOrder(Object.entries(answers)).map(([, value]) => value ?? '');
-
-      const choiceValues = [];
-      for (let i = 1; i <= maxChoiceIndex; i++) {
-        const choiceKey = `choice_${i}`;
-        const videoLabel = getVideoLabel(i, videosForGroup);
-        choiceValues.push(videoLabel);
-        choiceValues.push(resp.videoChoices?.[choiceKey] || '');
-      }
-
-      return [...baseValues, ...orderedAnswers, ...choiceValues].map(escapeCsv).join(',');
-    });
-
-    return [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
   };
 
   const downloadCsv = () => {
-    const csvContent = buildCsv();
+    const csvContent = buildSurveyCsv({
+      responses,
+      usersMap,
+      commonQuestions,
+      getVideosForGroup,
+    });
     const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -190,45 +167,43 @@ const SurveyResponsesPanel = () => {
     URL.revokeObjectURL(url);
   };
 
-  // Filtered dataset
-  const filteredResponses = responses.filter(resp => {
-    const user = users.find(u => u.uid === (resp.userRef || resp.uid)) || {};
-    const group = user.group || resp.group || 'Tümü';
-    const matchesCohort = selectedCohort === 'Tümü' || group === selectedCohort;
-
+  // Filtered dataset (memoized, O(N) via usersMap)
+  const filteredResponses = useMemo(() => {
     const term = searchQuery.toLowerCase().trim();
-    if (!term) return matchesCohort;
+    return responses.filter((resp) => {
+      const user = usersMap.get(resp.userRef || resp.uid) || {};
+      const group = user.group || resp.group || 'Tümü';
+      const matchesCohort = selectedCohort === 'Tümü' || group === selectedCohort;
+      if (!matchesCohort) return false;
+      if (!term) return true;
+      const name = (user.fullName || '').toLowerCase();
+      const email = (user.email || resp.userEmail || '').toLowerCase();
+      return name.includes(term) || email.includes(term);
+    });
+  }, [responses, usersMap, selectedCohort, searchQuery]);
 
-    const name = (user.fullName || '').toLowerCase();
-    const email = (user.email || resp.userEmail || '').toLowerCase();
-    return matchesCohort && (name.includes(term) || email.includes(term));
-  });
-
-  // Calculate cohort distribution stats
-  const kontrolCount = responses.filter(r => {
-    const u = users.find(user => user.uid === (r.userRef || r.uid));
-    return (u?.group || r.group) === 'Kontrol';
-  }).length;
-
-  const deneyCount = responses.filter(r => {
-    const u = users.find(user => user.uid === (r.userRef || r.uid));
-    return (u?.group || r.group) === 'Deney';
-  }).length;
-
-  const abCount = responses.filter(r => {
-    const u = users.find(user => user.uid === (r.userRef || r.uid));
-    return (u?.type || r.type) === 'AB';
-  }).length;
-
-  const c1Count = responses.filter(r => {
-    const u = users.find(user => user.uid === (r.userRef || r.uid));
-    return (u?.type || r.type) === 'C1';
-  }).length;
+  // Calculate cohort distribution stats in a single pass
+  const { kontrolCount, deneyCount, abCount, c1Count } = useMemo(() => {
+    let kontrol = 0;
+    let deney = 0;
+    let ab = 0;
+    let c1 = 0;
+    responses.forEach((r) => {
+      const u = usersMap.get(r.userRef || r.uid);
+      const grp = u?.group || r.group;
+      const tp = u?.type || r.type;
+      if (grp === 'Kontrol') kontrol++;
+      else if (grp === 'Deney') deney++;
+      if (tp === 'AB') ab++;
+      else if (tp === 'C1') c1++;
+    });
+    return { kontrolCount: kontrol, deneyCount: deney, abCount: ab, c1Count: c1 };
+  }, [responses, usersMap]);
 
   // Compute Stage Decisions analytics across filtered responses
-  const stageAnalytics = (() => {
+  const stageAnalytics = useMemo(() => {
     const stageMap = {};
-    filteredResponses.forEach(r => {
+    filteredResponses.forEach((r) => {
       if (r.videoChoices) {
         Object.entries(r.videoChoices).forEach(([key, choice]) => {
           if (key.startsWith('choice_') && choice) {
@@ -239,44 +214,50 @@ const SurveyResponsesPanel = () => {
         });
       }
     });
-    return Object.entries(stageMap).map(([stageNum, counts]) => {
-      const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      const items = Object.entries(counts).map(([name, count]) => ({
-        name,
-        count,
-        percent: total > 0 ? Math.round((count / total) * 100) : 0,
-      })).sort((a, b) => b.count - a.count);
-      return { stageNum: parseInt(stageNum, 10), total, items };
-    }).sort((a, b) => a.stageNum - b.stageNum);
-  })();
+    return Object.entries(stageMap)
+      .map(([stageNum, counts]) => {
+        const total = Object.values(counts).reduce((a, b) => a + b, 0);
+        const items = Object.entries(counts)
+          .map(([name, count]) => ({
+            name,
+            count,
+            percent: total > 0 ? Math.round((count / total) * 100) : 0,
+          }))
+          .sort((a, b) => b.count - a.count);
+        return { stageNum: parseInt(stageNum, 10), total, items };
+      })
+      .sort((a, b) => a.stageNum - b.stageNum);
+  }, [filteredResponses]);
 
   // Compute Likert / Rating Questions Analytics
-  const likertAnalytics = commonQuestions
-    .filter(q => ['likert', 'scale', 'rating'].includes(q.type) || q.type === 'number')
-    .map(q => {
-      const scores = [];
-      const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-      filteredResponses.forEach(r => {
-        const ans = r.answers?.[q.id];
-        if (ans !== undefined && ans !== null && ans !== '') {
-          const num = Number(ans);
-          if (!isNaN(num) && num >= 1 && num <= 5) {
-            scores.push(num);
-            distribution[Math.round(num)] = (distribution[Math.round(num)] || 0) + 1;
-          }
-        }
-      });
-      const avg = scores.length > 0 ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '-';
-      return {
-        id: q.id,
-        title: q.title || q.label,
-        avg,
-        total: scores.length,
-        distribution,
-      };
-    });
-
-  const [activeView, setActiveView] = useState('list'); // 'list' | 'analytics'
+  const likertAnalytics = useMemo(
+    () =>
+      commonQuestions
+        .filter((q) => ['likert', 'scale', 'rating'].includes(q.type) || q.type === 'number')
+        .map((q) => {
+          const scores = [];
+          const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+          filteredResponses.forEach((r) => {
+            const ans = r.answers?.[q.id];
+            if (ans !== undefined && ans !== null && ans !== '') {
+              const num = Number(ans);
+              if (!isNaN(num) && num >= 1 && num <= 5) {
+                scores.push(num);
+                distribution[Math.round(num)] = (distribution[Math.round(num)] || 0) + 1;
+              }
+            }
+          });
+          const avg = scores.length > 0 ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '-';
+          return {
+            id: q.id,
+            title: q.title || q.label,
+            avg,
+            total: scores.length,
+            distribution,
+          };
+        }),
+    [commonQuestions, filteredResponses]
+  );
 
   if (loading) {
     return (
@@ -291,6 +272,12 @@ const SurveyResponsesPanel = () => {
     <div className="p-6 sm:p-8 space-y-8 max-w-6xl mx-auto font-sans">
       
       {/* Editorial Header */}
+      {loadError && (
+        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 text-xs flex items-center justify-between">
+          <span>{loadError}</span>
+          <button onClick={loadData} className="underline font-semibold ml-2">Tekrar Dene</button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-surface-border">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-widest text-on-surface-variant block mb-1">
@@ -610,9 +597,10 @@ const SurveyResponsesPanel = () => {
             </div>
           ) : (
             filteredResponses.map((resp, idx) => {
-              const user = users.find(u => u.uid === (resp.userRef || resp.uid));
+              const respId = resp.userRef || resp.uid || String(idx);
+              const user = usersMap.get(resp.userRef || resp.uid);
               const answers = resp.answers && typeof resp.answers === 'object' ? resp.answers : {};
-              const isOpen = expanded === idx;
+              const isOpen = expandedId === respId;
               const groupName = user?.group || resp.group || 'Tümü';
               const videosForGroup = getVideosForGroup(groupName);
 
@@ -622,12 +610,12 @@ const SurveyResponsesPanel = () => {
 
               return (
                 <div
-                  key={idx}
+                  key={respId}
                   className="bg-surface rounded-xl border border-surface-border shadow-subtle overflow-hidden transition"
                 >
                   {/* Accordion Trigger Header */}
                   <button
-                    onClick={() => setExpanded(isOpen ? null : idx)}
+                    onClick={() => setExpandedId(isOpen ? null : respId)}
                     className="w-full p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between text-left gap-3 hover:bg-surface-subtle/50 transition"
                   >
                     <div className="flex items-start sm:items-center gap-3">

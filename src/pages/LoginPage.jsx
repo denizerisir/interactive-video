@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { determineUserCategory, loginUser, registerUser } from '../services/auth.service.js'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { loginUser, registerUser } from '../services/auth.service.js'
 import { getWelcomeMessage } from '../services/database.service.js'
+import { generateParticipantEmail } from '../utils/demographics.js'
+import { sanitizeHtml } from '../utils/sanitizeHtml.js'
 
 const LoginPage = ({ toggleTheme, isDark }) => {
   const [isLogin, setIsLogin] = useState(true)
@@ -12,9 +14,12 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const [education, setEducation] = useState('')
   const [income, setIncome] = useState('')
   const [error, setError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [welcomeMessage, setWelcomeMessage] = useState(null)
   const navigate = useNavigate()
+  const location = useLocation()
+  const sessionExpired = Boolean(location.state?.sessionExpired)
 
   useEffect(() => {
     const loadWelcomeMessage = async () => {
@@ -33,16 +38,8 @@ const LoginPage = ({ toggleTheme, isDark }) => {
     loadWelcomeMessage()
   }, [])
 
-  const determineCategoryFromEducationIncome = (educationLevel, incomeLevel) => {
-    return determineUserCategory(educationLevel, incomeLevel)
-  }
-
   const generateEmailFromName = (name, educationLevel, incomeLevel) => {
-    if (!name) return ''
-    const nameParts = name.toLowerCase().replace(/\s+/g, '')
-    const category = determineCategoryFromEducationIncome(educationLevel, incomeLevel)
-    const categoryPrefix = category === 'AB' ? 'ab' : 'c1'
-    return `${categoryPrefix}_${nameParts}@videodeney.com`
+    return generateParticipantEmail(name, educationLevel, incomeLevel)
   }
 
   const handleFullNameChange = (e) => {
@@ -69,29 +66,31 @@ const LoginPage = ({ toggleTheme, isDark }) => {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setSuccessMessage('')
     setLoading(true)
 
-    if (!email.trim()) {
+    const resolvedPassword = isLogin ? password : (password || 'test1234')
+    const resolvedEmail = isLogin
+      ? email.trim()
+      : (email.trim() || generateEmailFromName(fullName, education, income))
+
+    if (!resolvedEmail) {
       setError('Lütfen e-posta adresinizi girin.')
       setLoading(false)
       return
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (email.trim() && !emailRegex.test(email)) {
+    if (!emailRegex.test(resolvedEmail)) {
       setError('Geçerli bir e-posta adresi girin.')
       setLoading(false)
       return
     }
 
-    if (isLogin && (!password || password.length < 6)) {
+    if (isLogin && (!resolvedPassword || resolvedPassword.length < 6)) {
       setError('Şifre en az 6 karakter olmalıdır.')
       setLoading(false)
       return
-    }
-
-    if (!isLogin && !password) {
-      setPassword('test1234')
     }
 
     if (!isLogin) {
@@ -100,7 +99,8 @@ const LoginPage = ({ toggleTheme, isDark }) => {
         setLoading(false)
         return
       }
-      if (!age || age < 1 || age > 150) {
+      const parsedAge = parseInt(age, 10)
+      if (!Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 150) {
         setError('Lütfen geçerli bir yaş girin.')
         setLoading(false)
         return
@@ -119,16 +119,13 @@ const LoginPage = ({ toggleTheme, isDark }) => {
 
     try {
       if (isLogin) {
-        await loginUser(email, password)
-        navigate('/')
-        window.location.reload()
+        await loginUser(resolvedEmail, resolvedPassword)
+        navigate('/', { replace: true })
       } else {
-        const finalEmail = email.trim() ? email : generateEmailFromName(fullName, education, income)
-        const finalPassword = password || 'test1234'
-        await registerUser(finalEmail, finalPassword, fullName, parseInt(age), education, income)
-        alert('Kayıt başarılı! Şimdi giriş yapabilirsiniz.')
+        await registerUser(resolvedEmail, resolvedPassword, fullName.trim(), parseInt(age, 10), education, income)
+        setSuccessMessage('Kayıt başarılı! Şimdi giriş yapabilirsiniz.')
         setIsLogin(true)
-        setEmail('')
+        setEmail(resolvedEmail)
         setPassword('')
         setFullName('')
         setAge('')
@@ -186,7 +183,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
             {welcomeMessage?.description && (
               <div
                 className="p-4 rounded-lg bg-surface border border-surface-border text-sm text-on-surface-variant leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(welcomeMessage.description) }}
               />
             )}
 
@@ -210,6 +207,18 @@ const LoginPage = ({ toggleTheme, isDark }) => {
           <div className="lg:col-span-5">
             <div className="w-full bg-surface border border-surface-border rounded-xl shadow-sm p-6 sm:p-7">
               
+              {sessionExpired && !error && !successMessage && (
+                <div className="mb-4 p-2.5 text-xs rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900">
+                  Oturumunuz 15 dakika hareketsiz kaldığı için güvenlik nedeniyle sonlandırıldı. Lütfen tekrar giriş yapın.
+                </div>
+              )}
+
+              {successMessage && (
+                <div className="mb-4 p-2.5 text-xs rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
+                  {successMessage}
+                </div>
+              )}
+
               {/* Tab Selector */}
               <div className="flex border-b border-surface-border mb-5">
                 <button
@@ -225,7 +234,7 @@ const LoginPage = ({ toggleTheme, isDark }) => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setIsLogin(false); setError(''); }}
+                  onClick={() => { setIsLogin(false); setError(''); setSuccessMessage(''); }}
                   className={`flex-1 pb-3 text-sm font-semibold border-b-2 transition ${
                     !isLogin
                       ? 'border-brand text-brand'

@@ -70,6 +70,15 @@ export default {
         'card-hover': '0 2px 4px rgba(15, 23, 42, 0.04), 0 12px 28px -4px rgba(15, 23, 42, 0.09)',
         'float': '0 10px 30px -10px rgba(15, 23, 42, 0.12)',
       },
+      keyframes: {
+        fadeIn: {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        'fade-in': 'fadeIn 180ms ease-out',
+      },
     },
   },
   darkMode: 'class',

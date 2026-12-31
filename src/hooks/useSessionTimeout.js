@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { logoutUser } from '../services/auth.service.js'
 
 const TIMEOUT_DURATION = 15 * 60 * 1000 // 15 minutes
+const THROTTLE_INTERVAL = 1000 // 1 second
 
 export const useSessionTimeout = () => {
   const navigate = useNavigate()
   const timerRef = useRef(null)
+  const lastResetRef = useRef(0)
 
-  const resetTimer = useCallback(() => {
+  const scheduleTimeout = useCallback(() => {
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -16,13 +18,20 @@ export const useSessionTimeout = () => {
     timerRef.current = setTimeout(async () => {
       try {
         await logoutUser()
-        alert('Oturumunuz 15 dakika hareketsiz kaldığı için güvenlik nedeniyle sonlandırıldı.')
-        navigate('/login')
-      } catch (error) {
-        // Logout error
+      } catch {
+        // Logout error absorbed; still redirect to login
+      } finally {
+        navigate('/login', { replace: true, state: { sessionExpired: true } })
       }
     }, TIMEOUT_DURATION)
   }, [navigate])
+
+  const resetTimer = useCallback(() => {
+    const now = Date.now()
+    if (now - lastResetRef.current < THROTTLE_INTERVAL) return
+    lastResetRef.current = now
+    scheduleTimeout()
+  }, [scheduleTimeout])
 
   useEffect(() => {
     const events = ['click', 'mousemove', 'keypress', 'scroll', 'touchstart']
@@ -31,7 +40,8 @@ export const useSessionTimeout = () => {
       document.addEventListener(event, resetTimer, { passive: true })
     })
 
-    resetTimer()
+    lastResetRef.current = Date.now()
+    scheduleTimeout()
 
     return () => {
       if (timerRef.current) {
@@ -41,5 +51,5 @@ export const useSessionTimeout = () => {
         document.removeEventListener(event, resetTimer)
       })
     }
-  }, [resetTimer])
+  }, [resetTimer, scheduleTimeout])
 }

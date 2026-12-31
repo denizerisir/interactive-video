@@ -1,6 +1,6 @@
 import React from 'react';
 
-const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
+const SurveyBuilder = ({ surveyDraft, setSurveyDraft, videoForm, setVideoForm, videoGroupTab, setVideoGroupTab, normalizeVideo, addVideo, removeVideo, moveVideo, editingVideoIndex, setEditingVideoIndex, questionForm, setQuestionForm, addQuestion, removeQuestion, moveQuestion, editingQuestionIndex, setEditingQuestionIndex, handleSaveDraft, handlePublish, surveyConfig, draggedVideoIndex, handleVideoDragStart, handleVideoDragOver, handleVideoDrop }) => {
   return (
     <div className="p-6 space-y-4 overflow-y-auto">
       <h2 className="text-2xl font-bold mb-6">Anket Hazırla</h2>
@@ -85,10 +85,12 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
                     <option value="multitext">MultiText</option>
                     <option value="select">Select</option>
                     <option value="dropdown">Dropdown</option>
+                    <option value="radio">Çoktan Seçmeli (Radio)</option>
+                    <option value="likert">Likert Ölçeği (1-5)</option>
                   </select>
                 </div>
                 <div className="space-y-1 md:col-span-2">
-                  <label className="text-xs text-on-surface-variant">Seçenekler (select/dropdown için, virgülle)</label>
+                  <label className="text-xs text-on-surface-variant">Seçenekler (select/dropdown/radio için, virgülle)</label>
                   <input
                     value={questionForm.options}
                     onChange={(e) => setQuestionForm({ ...questionForm, options: e.target.value })}
@@ -192,6 +194,37 @@ const SurveyBuilder = ({ surveyDraft, videoForm, setVideoForm, videoGroupTab, se
         ) : (
           <div className="space-y-4">
             <h3 className="font-medium">Videolar - {videoGroupTab} Grubu</h3>
+
+            {/* Tetikleme Modu Ayarları */}
+            {setSurveyDraft && (
+              <div className="grid md:grid-cols-2 gap-3 bg-surface-container p-4 rounded border border-outline">
+                <div className="space-y-1">
+                  <label className="text-xs text-on-surface-variant">Karar Menüsü Tetikleme Modu</label>
+                  <select
+                    value={surveyDraft.triggerMode || 'test'}
+                    onChange={(e) => setSurveyDraft(prev => ({ ...prev, triggerMode: e.target.value }))}
+                    className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
+                  >
+                    <option value="test">Test Modu (Belirli saniyede)</option>
+                    <option value="progress">İlerleme Modu (%75)</option>
+                    <option value="none">Video Sonu (%99)</option>
+                  </select>
+                </div>
+                {(surveyDraft.triggerMode || 'test') === 'test' && (
+                  <div className="space-y-1">
+                    <label className="text-xs text-on-surface-variant">Tetikleme Süresi (saniye)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="600"
+                      value={surveyDraft.triggerTime ?? 5}
+                      onChange={(e) => setSurveyDraft(prev => ({ ...prev, triggerTime: Math.max(1, parseInt(e.target.value, 10) || 5) }))}
+                      className="w-full px-3 py-2 rounded border border-outline bg-surface-container-high"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="space-y-3 bg-surface-container p-4 rounded border border-outline">
               <div className="text-xs text-on-surface-variant mb-2">

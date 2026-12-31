@@ -1,15 +1,31 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { moveAdminToEnd } from '../services/auth.service.js';
 import { approveUser, deleteUser, getAllUsers, unapproveUser, updateUser } from '../services/database.service.js';
 
 const UserManagementPanel = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedGroup, setSelectedGroup] = useState('all');
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [editingUserId, setEditingUserId] = useState(null);
   const [editFormData, setEditFormData] = useState({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const noticeTimerRef = useRef(null);
+
+  const showNotice = useCallback((type, message) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNotice({ type, message });
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 4000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -17,53 +33,64 @@ const UserManagementPanel = () => {
       const allUsers = await getAllUsers();
       setUsers(allUsers || []);
     } catch (error) {
-      console.error("Failed to load users:", error);
-      alert('Kullanıcı verileri yüklenirken bir hata oluştu.');
+      console.error('Failed to load users:', error);
+      showNotice('error', 'Kullanıcı verileri yüklenirken bir hata oluştu.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showNotice]);
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
-  const filteredUsers = moveAdminToEnd(
-    users.filter(user => {
-      const categoryMatch = selectedCategory === 'all' || user.type === selectedCategory;
-      const groupMatch = selectedGroup === 'all' || user.group === selectedGroup;
-      const statusMatch = selectedStatus === 'all' || (selectedStatus === 'approved' ? user.isApproved : !user.isApproved);
-      return categoryMatch && groupMatch && statusMatch;
-    }).sort((a, b) => {
-      if (a.isApproved && !b.isApproved) return -1;
-      if (!a.isApproved && b.isApproved) return 1;
-      return 0;
-    })
-  );
+  const filteredUsers = useMemo(() => {
+    const term = searchQuery.toLowerCase().trim();
+    return moveAdminToEnd(
+      users
+        .filter((user) => {
+          const categoryMatch = selectedCategory === 'all' || user.type === selectedCategory;
+          const groupMatch = selectedGroup === 'all' || user.group === selectedGroup;
+          const statusMatch =
+            selectedStatus === 'all' ||
+            (selectedStatus === 'approved' ? user.isApproved : !user.isApproved);
+          const searchMatch =
+            !term ||
+            (user.fullName || '').toLowerCase().includes(term) ||
+            (user.email || '').toLowerCase().includes(term);
+          return categoryMatch && groupMatch && statusMatch && searchMatch;
+        })
+        .sort((a, b) => {
+          if (a.isApproved && !b.isApproved) return -1;
+          if (!a.isApproved && b.isApproved) return 1;
+          return 0;
+        })
+    );
+  }, [users, selectedCategory, selectedGroup, selectedStatus, searchQuery]);
 
   const handleToggleApprove = async (userId, isApproved) => {
-    if (!window.confirm(isApproved ? 'Onayı kaldırmak istiyor musunuz?' : 'Kullanıcıyı onaylıyor musunuz?')) return;
-
     try {
       if (isApproved) {
         await unapproveUser(userId);
+        showNotice('success', 'Kullanıcı onayı kaldırıldı.');
       } else {
         await approveUser(userId);
+        showNotice('success', 'Kullanıcı onaylandı.');
       }
       await loadUsers();
     } catch (error) {
-      alert('Hata: ' + error.message);
+      showNotice('error', `Hata: ${error.message}`);
     }
   };
 
   const handleDeleteUser = async (userId) => {
-    if (!window.confirm('Kullanıcıyı silmek istediğinize emin misiniz? Bu işlem geri alınamaz!')) return;
     try {
       await deleteUser(userId);
+      setConfirmDeleteId(null);
       await loadUsers();
-      alert('Kullanıcı silindi');
+      showNotice('success', 'Kullanıcı silindi.');
     } catch (error) {
-      alert('Hata: ' + error.message);
+      showNotice('error', `Hata: ${error.message}`);
     }
   };
 
@@ -73,7 +100,7 @@ const UserManagementPanel = () => {
     try {
       await updateUser(editingUserId, {
         fullName: editFormData.fullName,
-        age: parseInt(editFormData.age) || null,
+        age: parseInt(editFormData.age, 10) || null,
         education: editFormData.education,
         income: editFormData.income,
         type: editFormData.type,
@@ -81,9 +108,9 @@ const UserManagementPanel = () => {
       });
       setEditingUserId(null);
       await loadUsers();
-      alert('Kullanıcı güncellendi');
+      showNotice('success', 'Kullanıcı güncellendi.');
     } catch (error) {
-      alert('Hata: ' + error.message);
+      showNotice('error', `Hata: ${error.message}`);
     }
   };
 
@@ -93,13 +120,37 @@ const UserManagementPanel = () => {
 
   return (
     <div className="p-6 space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Kullanıcıları Yönet</h2>
-
       </div>
 
+      {notice && (
+        <div
+          className={`p-3 rounded-lg border text-xs font-medium flex items-center justify-between animate-fade-in ${
+            notice.type === 'error'
+              ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
+              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+          }`}
+        >
+          <span>{notice.message}</span>
+          <button onClick={() => setNotice(null)} aria-label="Kapat" className="ml-2 opacity-75 hover:opacity-100">
+            <span className="material-symbols-rounded text-base">close</span>
+          </button>
+        </div>
+      )}
+
       {/* Filters */}
-      <div className="flex gap-4 items-end mb-4">
+      <div className="flex flex-wrap gap-4 items-end mb-4">
+        <div className="min-w-[200px]">
+          <label className="block text-sm font-medium text-on-surface mb-1">Ara</label>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="İsim veya e-posta..."
+            className="w-full px-3 py-2 border border-outline rounded-lg focus:ring-2 focus:ring-primary outline-none bg-surface-container text-on-surface text-sm"
+          />
+        </div>
         <div>
           <label className="block text-sm font-medium text-on-surface mb-1">Kategori</label>
           <select
@@ -194,12 +245,29 @@ const UserManagementPanel = () => {
                       {user.isApproved ? 'İptal' : 'Onayla'}
                     </button>
                     {user.group !== 'Admin' && (
-                      <button
-                        onClick={() => handleDeleteUser(user.uid)}
-                        className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700"
-                      >
-                        Sil
-                      </button>
+                      confirmDeleteId === user.uid ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleDeleteUser(user.uid)}
+                            className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700 font-semibold"
+                          >
+                            Evet
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 text-xs rounded border border-outline text-on-surface-variant hover:bg-surface-container"
+                          >
+                            İptal
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeleteId(user.uid)}
+                          className="px-2 py-1 text-xs rounded bg-red-600 text-white hover:bg-red-700"
+                        >
+                          Sil
+                        </button>
+                      )
                     )}
                   </div>
                 </td>

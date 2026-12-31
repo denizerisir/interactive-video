@@ -6,8 +6,11 @@ export const ProtectedRoute = ({ children, requireAdminGroup = false }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface">
-        <div className="text-white text-xl">Yükleniyor...</div>
+      <div className="min-h-screen flex items-center justify-center bg-canvas text-on-surface">
+        <div className="flex items-center gap-2 text-sm text-on-surface-variant">
+          <span className="material-symbols-rounded animate-spin text-xl text-brand">hourglass_empty</span>
+          <span>Yükleniyor...</span>
+        </div>
       </div>
     )
   }

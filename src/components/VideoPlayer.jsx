@@ -1,47 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { getSurveyConfig, recordChoice, resetUserProgress, saveVideoProgress } from '../services/database.service.js'
-import SurveyForm from './SurveyForm'
+import { normalizeVideoUrl } from '../utils/demographics.js'
+import { triggerHaptic } from '../utils/haptics.js'
+import { shouldTriggerDecisionMenu } from '../utils/videoLogic.js'
 
-const FALLBACK_VIDEOS = [
-  '/videos/video-sky.mp4',
-  '/videos/video-cat.mp4',
-  '/videos/video-dog.mp4',
-  '/videos/video-cat-2.mp4',
-  '/videos/video-dog-2.mp4',
-]
+const SurveyForm = lazy(() => import('./SurveyForm'))
 
-const normalizeVideoUrl = (rawUrl, fallbackIndex = 0) => {
-  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
-    return FALLBACK_VIDEOS[Math.abs(fallbackIndex) % FALLBACK_VIDEOS.length]
-  }
-  const trimmed = rawUrl.trim()
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('blob:')) {
-    return trimmed
-  }
-  if (trimmed.startsWith('/')) {
-    return trimmed
-  }
-  if (trimmed.startsWith('videos/')) {
-    return `/${trimmed}`
-  }
-  return `/videos/${trimmed}`
-}
-
-// Mobile haptic vibration helper
-const triggerHaptic = (pattern = 15) => {
-  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-    try {
-      navigator.vibrate(pattern)
-    } catch {
-      // Haptics not supported or blocked
-    }
-  }
-}
-
-const VideoPlayer = ({ selectedGroup }) => {
-  const { currentUser, userData } = useAuth()
+const VideoPlayer = ({ selectedGroup, onBack }) => {
+  const { currentUser, userData, refreshUserData } = useAuth()
+  const navigate = useNavigate()
 
   // Video progress tracking
   const [currentStage, setCurrentStage] = useState(0)
@@ -57,14 +26,14 @@ const VideoPlayer = ({ selectedGroup }) => {
   const [isPlaying, setIsPlaying] = useState(false)
   const [showRestartDialog, setShowRestartDialog] = useState(false)
   const [showResumeDialog, setShowResumeDialog] = useState(false)
+  const [mediaError, setMediaError] = useState(false)
 
-  // Video progress
-  const [videoCurrentTime, setVideoCurrentTime] = useState(0)
+  // Video duration (currentTime updates progress bar directly via ref to avoid re-renders)
   const [videoDuration, setVideoDuration] = useState(0)
 
   // Survey data
   const [surveyData, setSurveyData] = useState({})
-  const [surveyStageCount, setSurveyStageCount] = useState(3)
+  const [surveyStageCount, setSurveyStageCount] = useState(1)
 
   // Dynamic survey/video config
   const [videoStages, setVideoStages] = useState(5)
@@ -78,8 +47,11 @@ const VideoPlayer = ({ selectedGroup }) => {
   const [volume, setVolume] = useState(1)
   const videoRef = useRef(null)
   const containerRef = useRef(null)
+  const progressBarRef = useRef(null)
   const playPromiseRef = useRef(null)
-  const TOTAL_STAGES = videoStages + surveyStageCount + 1
+  const triggeredStageRef = useRef(null)
+  const fallbackAttemptedRef = useRef(false)
+  const TOTAL_STAGES = videoStages + surveyStageCount
 
   const toggleMute = useCallback(() => {
     triggerHaptic(15)
@@ -139,43 +111,45 @@ const VideoPlayer = ({ selectedGroup }) => {
     const loadConfig = async () => {
       try {
         const userGroup = userData?.group
-        const userType = userData?.type
 
         // Admin için selectedGroup kullan, normal kullanıcılar için userGroup
-        const effectiveGroup = userType === 'Admin' && selectedGroup ? selectedGroup : userGroup
+        const effectiveGroup = userGroup === 'Admin' && selectedGroup ? selectedGroup : userGroup
 
-        // Grup'a göre doğru config'i yükle (videolar)
-        const cfg = await getSurveyConfig(effectiveGroup)
-
-        // Sorular her zaman Tümü'nden alınır
-        const questionsCfg = await getSurveyConfig('Tümü')
+        // Gruba özel video yapılandırmasını ve ortak (Tümü) anket sorularını paralel yükle
+        const [cfg, questionsCfg] = await Promise.all([
+          getSurveyConfig(effectiveGroup),
+          getSurveyConfig('Tümü'),
+        ])
 
         // Config'i birleştir - videolar seçilen gruptan, sorular Tümü'nden
         const mergedConfig = {
-          ...cfg,
-          questions: questionsCfg?.questions || []
+          ...(cfg || {}),
+          published: Boolean(cfg?.published || questionsCfg?.published),
+          questionsPublished: Boolean(questionsCfg?.published),
+          questions: questionsCfg?.questions || [],
         }
 
         setSurveyConfig(mergedConfig)
 
-        if (mergedConfig?.published && Array.isArray(mergedConfig.videos) && mergedConfig.videos.length) {
-          // Yeni yapıda her grup kendi videolarını içeriyor, filtreleme gerekmiyor
-          const filteredVideos = mergedConfig.videos
-
-          setDynamicVideos(filteredVideos)
-          setVideoStages(filteredVideos.length)
+        if (cfg?.published && Array.isArray(cfg.videos) && cfg.videos.length) {
+          setDynamicVideos(cfg.videos)
+          setVideoStages(cfg.videos.length)
           setUseDynamicVideos(true)
         } else {
+          setDynamicVideos([])
           setVideoStages(5)
           setUseDynamicVideos(false)
         }
-      } catch (error) {
-        // Video config load error
+      } catch {
+        setSurveyConfig({ videos: [], questions: [], published: false })
+        setDynamicVideos([])
         setVideoStages(5)
         setUseDynamicVideos(false)
       }
     }
-    loadConfig()
+    if (userData) {
+      loadConfig()
+    }
   }, [userData, selectedGroup])  // Sayfa yüklendiğinde, eğer devam edebilecek bir video session varsa dialogu göster
   useEffect(() => {
     if (userData?.videoProgress) {
@@ -214,7 +188,12 @@ const VideoPlayer = ({ selectedGroup }) => {
   const confirmRestart = async () => {
     if (currentUser) {
       await resetUserProgress(currentUser.uid)
+      refreshUserData?.(currentUser.uid)
     }
+    triggeredStageRef.current = null
+    fallbackAttemptedRef.current = false
+    setMediaError(false)
+    if (progressBarRef.current) progressBarRef.current.style.width = '0%'
     setCurrentStage(0)
     setCatCount(0)
     setDogCount(0)
@@ -223,6 +202,7 @@ const VideoPlayer = ({ selectedGroup }) => {
     setShowSurvey(false)
     setSurveyCompleted(false)
     setIsPlaying(true)
+    setChoiceMade(false)
     setFinalResult(null)
     setShowRestartDialog(false)
     setSurveyData({})
@@ -252,6 +232,9 @@ const VideoPlayer = ({ selectedGroup }) => {
       }
 
       // State'i güncelle
+      triggeredStageRef.current = savedStage
+      fallbackAttemptedRef.current = false
+      setMediaError(false)
       setCurrentStage(savedStage)
       setCatCount(savedCat)
       setDogCount(savedDog)
@@ -260,7 +243,7 @@ const VideoPlayer = ({ selectedGroup }) => {
       setIsPlaying(true)
       setChoiceMade(false)
 
-      // Video sahnesini güvenli yükle
+      // Video sahnesini güvenli yükle (menü açık olacağından oynatma başlatılmaz)
       const targetSrc = getVideoSrc(savedStage)
       if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
         videoRef.current.src = targetSrc
@@ -274,7 +257,12 @@ const VideoPlayer = ({ selectedGroup }) => {
     // Baştan başla
     if (currentUser) {
       await resetUserProgress(currentUser.uid)
+      refreshUserData?.(currentUser.uid)
     }
+    triggeredStageRef.current = null
+    fallbackAttemptedRef.current = false
+    setMediaError(false)
+    if (progressBarRef.current) progressBarRef.current.style.width = '0%'
     setCurrentStage(0)
     setCatCount(0)
     setDogCount(0)
@@ -283,6 +271,7 @@ const VideoPlayer = ({ selectedGroup }) => {
     setShowSurvey(false)
     setSurveyCompleted(false)
     setIsPlaying(true)
+    setChoiceMade(false)
     setFinalResult(null)
     setShowResumeDialog(false)
     setSurveyData({})
@@ -320,28 +309,28 @@ const VideoPlayer = ({ selectedGroup }) => {
     return videoMap[typeOrIdx] || normalizeVideoUrl(typeOrIdx, 0)
   }, [dynamicVideos, useDynamicVideos])
 
-  const playVideo = useCallback((type) => {
+  const loadAndPlaySrc = useCallback((targetSrc) => {
     if (!videoRef.current) return
-    const targetSrc = getVideoSrc(type)
+    fallbackAttemptedRef.current = false
+    setMediaError(false)
+    if (progressBarRef.current) progressBarRef.current.style.width = '0%'
     if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
       videoRef.current.src = targetSrc
       videoRef.current.load()
     }
     safePlay()
-  }, [getVideoSrc, safePlay])
+  }, [safePlay])
+
+  const playVideo = useCallback((type) => {
+    loadAndPlaySrc(getVideoSrc(type))
+  }, [getVideoSrc, loadAndPlaySrc])
 
   const playVideoByIndex = useCallback((idx) => {
-    if (!videoRef.current) return
-    const targetSrc = getVideoSrc(idx)
-    if (videoRef.current.src !== targetSrc && !videoRef.current.src.endsWith(targetSrc)) {
-      videoRef.current.src = targetSrc
-      videoRef.current.load()
-    }
-    safePlay()
-  }, [getVideoSrc, safePlay])
+    loadAndPlaySrc(getVideoSrc(idx))
+  }, [getVideoSrc, loadAndPlaySrc])
 
   // Pre-buffering URLs calculation for upcoming branches (zero-lag transition)
-  const upcomingPreloadUrls = useCallback(() => {
+  const upcomingPreloadUrls = useMemo(() => {
     if (currentStage >= videoStages) return []
     const urls = []
     if (useDynamicVideos && dynamicVideos.length > 0) {
@@ -366,7 +355,7 @@ const VideoPlayer = ({ selectedGroup }) => {
       }
     }
     return [...new Set(urls.filter(Boolean))]
-  }, [currentStage, videoStages, useDynamicVideos, dynamicVideos, getVideoSrc])()
+  }, [currentStage, videoStages, useDynamicVideos, dynamicVideos, getVideoSrc])
 
   const makeChoice = useCallback(async (choice) => {
     triggerHaptic(20)
@@ -400,6 +389,7 @@ const VideoPlayer = ({ selectedGroup }) => {
     setDogCount(newDogCount)
     setShowMenu(false)
     setChoiceMade(true)
+    triggeredStageRef.current = null
     setShowFinal(newStage === videoStages)
     setShowSurvey(false)
     setFinalResult(newFinalResult)
@@ -431,35 +421,27 @@ const VideoPlayer = ({ selectedGroup }) => {
     const handleTimeUpdate = () => {
       if (!video.duration || isNaN(video.duration)) return
 
-      // Update progress bar
-      setVideoCurrentTime(video.currentTime)
-      setVideoDuration(video.duration)
-
-      // Anket tetikleme modunu kontrol et
-      let shouldShowMenu = false
-      const triggerMode = dynamicVideos[currentStage]?.triggerMode || surveyConfig?.triggerMode
-
-      if (triggerMode === 'progress') {
-        // Video ilerleme yüzdesine göre tetikle (%75 ve %85)
-        const progressPercent = (video.currentTime / video.duration) * 100
-        if ((progressPercent > 75 && progressPercent < 76) || (progressPercent > 85 && progressPercent < 86)) {
-          shouldShowMenu = true
-        }
-      } else if (triggerMode === 'none') {
-        // Video %99 izlenildiğinde tetikle
-        const progressPercent = (video.currentTime / video.duration) * 100
-        if (progressPercent > 99) {
-          shouldShowMenu = true
-        }
-      } else {
-        // Test modu - 5 saniye sonra tetikle (varsayılan)
-        const triggerTime = surveyConfig?.triggerTime || 5
-        if (video.currentTime > triggerTime) {
-          shouldShowMenu = true
-        }
+      // DOM ref üzerinden doğrudan progress bar güncelle (oynatma sırasında re-render yok)
+      if (progressBarRef.current) {
+        const pct = Math.min(100, Math.max(0, (video.currentTime / video.duration) * 100))
+        progressBarRef.current.style.width = `${pct}%`
       }
 
+      // Bu aşamada karar menüsü zaten tetiklendiyse tekrar açma
+      if (triggeredStageRef.current === currentStage) return
+
+      const triggerMode = dynamicVideos[currentStage]?.triggerMode || surveyConfig?.triggerMode || 'test'
+      const triggerTime = dynamicVideos[currentStage]?.triggerTime || surveyConfig?.triggerTime || 5
+
+      const shouldShowMenu = shouldTriggerDecisionMenu({
+        triggerMode,
+        triggerTime,
+        currentTime: video.currentTime,
+        duration: video.duration,
+      })
+
       if (shouldShowMenu && !showMenu && currentStage < videoStages && isPlaying) {
+        triggeredStageRef.current = currentStage
         setShowMenu(true)
       }
     }
@@ -472,11 +454,11 @@ const VideoPlayer = ({ selectedGroup }) => {
       if (useDynamicVideos) {
         // Seçim yapılana kadar ilerlemiyoruz
         if (showMenu && !choiceMade) {
-          // Menü gösteriliyorsa ve seçim yapılmadıysa, ilerlemiyoruz
           return
         }
         const nextStage = currentStage + 1
         if (nextStage < videoStages) {
+          triggeredStageRef.current = null
           setCurrentStage(nextStage)
           setChoiceMade(false)
           playVideoByIndex(nextStage)
@@ -486,6 +468,7 @@ const VideoPlayer = ({ selectedGroup }) => {
         }
       } else {
         if (currentStage < videoStages && !showMenu) {
+          triggeredStageRef.current = currentStage
           setShowMenu(true)
         } else if (currentStage === videoStages) {
           setShowSurvey(true)
@@ -511,11 +494,32 @@ const VideoPlayer = ({ selectedGroup }) => {
     }
   }, [showMenu, safePause])
 
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      const el = containerRef.current || document.documentElement
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen()
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen()
+        setIsFullscreen(true)
+      } else {
+        if (document.exitFullscreen) await document.exitFullscreen()
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen()
+        setIsFullscreen(false)
+      }
+    } catch {
+      // ignore fullscreen errors
+    }
+  }, [])
+
   // Keyboard navigation: Space, M, F, 1/2 for choices
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Anket veya diyaloglar açıkken devre dışı bırak
       if (showSurvey || showRestartDialog || showResumeDialog) return
+
+      // Form elemanlarına yazarken klavye kısayollarını yoksay
+      const activeTag = document.activeElement?.tagName
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return
 
       // Seçim menüsü açıkken 1 ve 2 tuşlarıyla seçim yapabilme
       if (showMenu) {
@@ -562,7 +566,7 @@ const VideoPlayer = ({ selectedGroup }) => {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isPlaying, showSurvey, showMenu, showRestartDialog, showResumeDialog, useDynamicVideos, dynamicVideos, currentStage, makeChoice, safePlay, safePause, toggleMute])
+  }, [isPlaying, showSurvey, showMenu, showRestartDialog, showResumeDialog, useDynamicVideos, dynamicVideos, currentStage, makeChoice, safePlay, safePause, toggleMute, toggleFullscreen])
 
   // Fullscreen change sync
   useEffect(() => {
@@ -573,63 +577,54 @@ const VideoPlayer = ({ selectedGroup }) => {
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
-  const toggleFullscreen = async () => {
-    try {
-      const el = containerRef.current || document.documentElement
-      if (!document.fullscreenElement) {
-        if (el.requestFullscreen) await el.requestFullscreen()
-        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen()
-        setIsFullscreen(true)
-      } else {
-        if (document.exitFullscreen) await document.exitFullscreen()
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen()
-        setIsFullscreen(false)
-      }
-    } catch (err) {
-      // ignore fullscreen errors
-    }
-  }
-
-  const handleSurveyPageComplete = (pageData) => {
+  const handleSurveyPageComplete = async (pageData) => {
     const newSurveyData = { ...surveyData, ...pageData }
     setSurveyData(newSurveyData)
 
     const newStage = currentStage + 1
 
-    if (newStage === TOTAL_STAGES) {
-      // Son aşama - anketi kaydet
-      setCurrentStage(newStage)
+    if (newStage >= TOTAL_STAGES) {
+      // Son aşama - anketi tamamlandı olarak işaretle
+      setCurrentStage(TOTAL_STAGES)
       setShowSurvey(false)
       setShowFinal(true)
       setSurveyCompleted(true)
 
-      // Anketi tamamladığını kaydet
       if (currentUser) {
-        saveVideoProgress(currentUser.uid, {
-          currentStage,
-          catCount,
-          dogCount,
-          finalResult,
-          status: 'completed',
-        }).catch(() => { /* Error saving completed survey */ })
+        try {
+          await saveVideoProgress(currentUser.uid, {
+            currentStage: videoStages,
+            catCount,
+            dogCount,
+            finalResult,
+            status: 'completed',
+          })
+          await refreshUserData?.(currentUser.uid)
+        } catch {
+          // Offline durumda yanıt zaten kuyruğa alınmıştır
+        }
       }
     } else {
-      // Bir sonraki anket sayfasına geç
       setCurrentStage(newStage)
     }
   }
 
-  const navigate = useNavigate()
-
   const handleBackToDashboard = () => {
-    navigate(-1)
+    if (typeof onBack === 'function') {
+      onBack()
+    } else {
+      navigate(-1)
+    }
   }
 
-  // Eğer userData veya surveyConfig yüklenmediyse, loading göster
+  // Eğer userData veya surveyConfig yüklenmediyse, tema uyumlu loading göster
   if (!userData || !surveyConfig) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface">
-        <div className="text-white text-xl">Yükleniyor...</div>
+      <div className="min-h-[400px] flex items-center justify-center bg-canvas text-on-surface rounded-xl border border-surface-border">
+        <div className="flex items-center gap-2 text-sm text-on-surface-variant">
+          <span className="material-symbols-rounded animate-spin text-xl text-brand">hourglass_empty</span>
+          <span>Oynatıcı hazırlanıyor...</span>
+        </div>
       </div>
     )
   }
@@ -641,6 +636,7 @@ const VideoPlayer = ({ selectedGroup }) => {
         <div className="flex items-center gap-3">
           <button
             onClick={handleBackToDashboard}
+            aria-label="Geri Dön"
             className="p-2 hover:bg-surface-subtle text-on-surface-variant hover:text-on-surface rounded-lg border border-surface-border transition flex items-center justify-center"
             title="Geri Dön"
           >
@@ -720,6 +716,7 @@ const VideoPlayer = ({ selectedGroup }) => {
           <div className="flex items-center gap-1.5 bg-black/75 hover:bg-black/90 px-2.5 py-1.5 rounded-lg border border-white/15 backdrop-blur-sm transition shadow-sm">
             <button
               onClick={toggleMute}
+              aria-label={isMuted || volume === 0 ? 'Sesi Aç' : 'Sesi Kapat'}
               className="text-white/90 hover:text-white transition flex items-center justify-center"
               title={isMuted || volume === 0 ? 'Sesi Aç (M)' : 'Sesi Kapat (M)'}
             >
@@ -734,6 +731,7 @@ const VideoPlayer = ({ selectedGroup }) => {
               step="0.05"
               value={isMuted ? 0 : volume}
               onChange={handleVolumeChange}
+              aria-label="Ses düzeyi"
               className="w-16 sm:w-20 h-1.5 accent-brand bg-white/30 rounded-lg cursor-pointer transition-opacity"
               title={`Ses Düzeyi: ${Math.round((isMuted ? 0 : volume) * 100)}%`}
             />
@@ -742,6 +740,7 @@ const VideoPlayer = ({ selectedGroup }) => {
           {/* Fullscreen toggle inside player */}
           <button
             onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
             className="p-1.5 sm:p-2 bg-black/75 hover:bg-black/90 text-white/90 hover:text-white rounded-lg border border-white/15 backdrop-blur-sm transition shadow-sm flex items-center justify-center"
             title={isFullscreen ? 'Tam Ekrandan Çık (F)' : 'Tam Ekran (F)'}
           >
@@ -758,16 +757,47 @@ const VideoPlayer = ({ selectedGroup }) => {
           onError={(e) => {
             console.warn('[VideoPlayer] Video kaynağı yüklenemedi, fallback devreye alınıyor:', e)
             const video = videoRef.current
-            if (video) {
-              const fallback = normalizeVideoUrl('', currentStage)
-              if (!video.src.endsWith(fallback)) {
-                video.src = fallback
-                video.load()
-                safePlay()
-              }
+            if (!video) return
+            if (fallbackAttemptedRef.current) {
+              setMediaError(true)
+              return
+            }
+            fallbackAttemptedRef.current = true
+            const fallback = normalizeVideoUrl('', currentStage)
+            if (!video.src.endsWith(fallback)) {
+              video.src = fallback
+              video.load()
+              safePlay()
+            } else {
+              setMediaError(true)
             }
           }}
         />
+
+        {/* Media Error Recovery Overlay */}
+        {mediaError && (
+          <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-6 z-40 text-center text-white">
+            <span className="material-symbols-rounded text-4xl text-amber-400 mb-2">error_outline</span>
+            <h3 className="text-lg font-bold mb-1">Video Yüklenemedi</h3>
+            <p className="text-xs text-gray-300 max-w-sm mb-4">
+              Medya kaynağına erişilemiyor. İnternet bağlantınızı kontrol edip tekrar deneyebilirsiniz.
+            </p>
+            <button
+              onClick={() => {
+                fallbackAttemptedRef.current = false
+                setMediaError(false)
+                if (useDynamicVideos && dynamicVideos.length > 0) {
+                  playVideoByIndex(currentStage)
+                } else {
+                  playVideo(currentStage === 0 ? 'intro' : 'cat')
+                }
+              }}
+              className="px-4 py-2 rounded-lg bg-brand text-white hover:bg-brand-hover text-xs font-semibold transition"
+            >
+              Tekrar Dene
+            </button>
+          </div>
+        )}
 
         {/* Pre-buffering hidden elements for seamless zero-lag branching */}
         <div className="hidden" aria-hidden="true">
@@ -786,8 +816,9 @@ const VideoPlayer = ({ selectedGroup }) => {
         {isPlaying && videoDuration > 0 && (
           <div className="absolute bottom-0 left-0 w-full h-1 bg-black/50 z-10">
             <div
+              ref={progressBarRef}
               className="h-full bg-brand transition-all duration-150"
-              style={{ width: `${(videoCurrentTime / videoDuration) * 100}%` }}
+              style={{ width: '0%' }}
             />
           </div>
         )}
@@ -929,7 +960,7 @@ const VideoPlayer = ({ selectedGroup }) => {
                 : 'Seçimleriniz kaydedildi. Şimdi değerlendirme anketini doldurabilirsiniz.'
               }
             </p>
-            {!surveyCompleted && (
+            {!surveyCompleted ? (
               <button
                 onClick={() => {
                   setShowFinal(false)
@@ -941,15 +972,28 @@ const VideoPlayer = ({ selectedGroup }) => {
                 <span className="material-symbols-rounded text-base">assignment</span>
                 <span>Değerlendirme Anketine Başla</span>
               </button>
+            ) : (
+              <button
+                onClick={() => navigate('/tesekkur')}
+                className="flex items-center gap-2 px-5 py-2.5 bg-brand text-white hover:bg-brand-hover rounded-lg text-xs font-semibold uppercase tracking-wider shadow-sm transition"
+              >
+                <span className="material-symbols-rounded text-base">done_all</span>
+                <span>Deneyi Sonlandır</span>
+              </button>
             )}
           </div>
         )}
 
         {/* Restart Dialog */}
         {showRestartDialog && (
-          <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="restart-dialog-title"
+            className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in"
+          >
             <div className="bg-surface border border-surface-border p-6 rounded-xl max-w-sm w-full shadow-lg text-on-surface">
-              <h3 className="text-lg font-bold mb-2">Oturumu Baştan Başlat?</h3>
+              <h3 id="restart-dialog-title" className="text-lg font-bold mb-2">Oturumu Baştan Başlat?</h3>
               <p className="text-xs text-on-surface-variant mb-5 leading-relaxed">
                 Bu deneyi daha önce tamamladınız. Yeniden başlamak mevcut seçimlerinizi sıfırlayacaktır.
               </p>
@@ -973,9 +1017,14 @@ const VideoPlayer = ({ selectedGroup }) => {
 
         {/* Resume Dialog */}
         {showResumeDialog && (
-          <div className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="resume-dialog-title"
+            className="absolute inset-0 bg-black/75 flex items-center justify-center p-4 z-40 animate-fade-in"
+          >
             <div className="bg-surface border border-surface-border p-6 rounded-xl max-w-sm w-full shadow-lg text-on-surface">
-              <h3 className="text-lg font-bold mb-2">Kaldığınız Yerden Devam</h3>
+              <h3 id="resume-dialog-title" className="text-lg font-bold mb-2">Kaldığınız Yerden Devam</h3>
               <p className="text-xs text-on-surface-variant mb-5 leading-relaxed">
                 Önceki oturumunuzda <strong>{userData?.videoProgress?.currentStage || 0} / {videoStages}</strong> aşamadasınız. Devam etmek mi yoksa baştan başlamak mı istersiniz?
               </p>
@@ -1001,16 +1050,25 @@ const VideoPlayer = ({ selectedGroup }) => {
         {showSurvey && currentStage >= videoStages && (
           <div className="absolute inset-0 bg-canvas overflow-y-auto z-50 p-4 sm:p-6 animate-fade-in">
             <div className="max-w-2xl mx-auto py-4">
-              <SurveyForm
-                currentStage={currentStage}
-                videoStages={videoStages}
-                surveyData={surveyData}
-                onPageComplete={handleSurveyPageComplete}
-                finalResult={finalResult}
-                currentUser={currentUser}
-                userData={userData}
-                onSurveyStageCountChange={setSurveyStageCount}
-              />
+              <Suspense
+                fallback={
+                  <div className="p-8 text-center bg-surface border border-surface-border rounded-xl text-xs text-on-surface-variant">
+                    Anket formu yükleniyor...
+                  </div>
+                }
+              >
+                <SurveyForm
+                  currentStage={currentStage}
+                  videoStages={videoStages}
+                  surveyData={surveyData}
+                  onPageComplete={handleSurveyPageComplete}
+                  finalResult={finalResult}
+                  currentUser={currentUser}
+                  userData={userData}
+                  initialConfig={surveyConfig}
+                  onSurveyStageCountChange={setSurveyStageCount}
+                />
+              </Suspense>
             </div>
           </div>
         )}

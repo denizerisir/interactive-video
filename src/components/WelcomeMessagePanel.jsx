@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getWelcomeMessage, saveWelcomeMessage } from '../services/database.service.js'
+import { sanitizeHtml } from '../utils/sanitizeHtml.js'
 
 const WelcomeMessagePanel = () => {
   const [welcomeMessage, setWelcomeMessage] = useState({
@@ -9,32 +10,69 @@ const WelcomeMessagePanel = () => {
   })
   const [loading, setLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const editorRef = useRef(null)
+  const noticeTimerRef = useRef(null)
+
+  const showNotice = useCallback((type, message) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    setNotice({ type, message })
+    noticeTimerRef.current = setTimeout(() => setNotice(null), 4000)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current)
+    }
+  }, [])
 
   const loadWelcomeMessage = useCallback(async () => {
     setLoading(true)
     try {
       const message = await getWelcomeMessage()
       if (message) {
-        setWelcomeMessage(message)
+        const sanitized = {
+          ...message,
+          description: sanitizeHtml(message.description || ''),
+        }
+        setWelcomeMessage(sanitized)
+        if (editorRef.current) {
+          editorRef.current.innerHTML = sanitized.description
+        }
       }
     } catch (error) {
-      console.error("Error loading welcome message:", error)
+      console.error('Error loading welcome message:', error)
+      showNotice('error', 'Hoş geldiniz mesajı yüklenemedi.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [showNotice])
 
   useEffect(() => {
     loadWelcomeMessage()
   }, [loadWelcomeMessage])
 
+  // İlk yükleme tamamlandığında editorRef DOM içeriğini bir kez senkronize et (imleç zıplamasını önler)
+  useEffect(() => {
+    if (!loading && editorRef.current && editorRef.current.innerHTML !== (welcomeMessage.description || '')) {
+      if (document.activeElement !== editorRef.current) {
+        editorRef.current.innerHTML = sanitizeHtml(welcomeMessage.description || '')
+      }
+    }
+  }, [loading, welcomeMessage.description])
+
   const handleSave = async () => {
     setIsSaving(true)
     try {
-      await saveWelcomeMessage(welcomeMessage)
-      alert('✅ Giriş Açıklaması kaydedildi!')
+      const sanitizedPayload = {
+        ...welcomeMessage,
+        description: sanitizeHtml(editorRef.current?.innerHTML ?? welcomeMessage.description),
+      }
+      await saveWelcomeMessage(sanitizedPayload)
+      setWelcomeMessage(sanitizedPayload)
+      showNotice('success', 'Giriş açıklaması kaydedildi.')
     } catch (error) {
-      alert('Hata: ' + error.message)
+      showNotice('error', `Hata: ${error.message}`)
     } finally {
       setIsSaving(false)
     }
@@ -51,6 +89,21 @@ const WelcomeMessagePanel = () => {
   return (
     <div className="p-6 space-y-4 overflow-y-auto">
       <h2 className="text-2xl font-bold mb-6">Hoş Geldiniz Mesajı</h2>
+
+      {notice && (
+        <div
+          className={`p-3 rounded-lg border text-xs font-medium flex items-center justify-between animate-fade-in ${
+            notice.type === 'error'
+              ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
+              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+          }`}
+        >
+          <span>{notice.message}</span>
+          <button onClick={() => setNotice(null)} aria-label="Kapat" className="ml-2 opacity-75 hover:opacity-100">
+            <span className="material-symbols-rounded text-base">close</span>
+          </button>
+        </div>
+      )}
 
       <div className="border border-outline rounded-lg p-6 bg-surface-container-high/40 space-y-4">
         {/* Başlık */}
@@ -97,10 +150,10 @@ const WelcomeMessagePanel = () => {
             <button
               onClick={() => {
                 const selection = window.getSelection()
-                if (selection.toString()) {
+                if (selection && selection.toString()) {
                   document.execCommand('removeFormat')
                 } else {
-                  alert('Lütfen normal yapmak istediğiniz metni seçin')
+                  showNotice('error', 'Lütfen normal yapmak istediğiniz metni seçin.')
                 }
               }}
               title="Normal Metin"
@@ -131,7 +184,14 @@ const WelcomeMessagePanel = () => {
               • Liste
             </button>
             <button
-              onClick={() => document.execCommand('createLink', false, prompt('URL girin:'))}
+              onClick={() => {
+                const url = prompt('URL girin:')
+                if (url && /^https?:\/\//i.test(url.trim())) {
+                  document.execCommand('createLink', false, url.trim())
+                } else if (url) {
+                  showNotice('error', 'Lütfen http:// veya https:// ile başlayan geçerli bir URL girin.')
+                }
+              }}
               title="Bağlantı Ekle"
               className="px-3 py-1 bg-outline text-on-surface rounded hover:bg-outline/70 text-sm transition"
             >
@@ -140,10 +200,9 @@ const WelcomeMessagePanel = () => {
             <div className="border-l border-outline/40 mx-1"></div>
             <button
               onClick={() => {
-                const editor = document.querySelector('[contenteditable]')
-                if (editor) {
+                if (editorRef.current) {
                   const range = document.createRange()
-                  range.selectNodeContents(editor)
+                  range.selectNodeContents(editorRef.current)
                   const sel = window.getSelection()
                   sel.removeAllRanges()
                   sel.addRange(range)
@@ -156,15 +215,15 @@ const WelcomeMessagePanel = () => {
             </button>
           </div>
 
-          {/* İçeriği Düzenlenebilir Alan */}
+          {/* İçeriği Düzenlenebilir Alan (imleç zıplamasını önlemek için uncontrolled ref) */}
           <div
+            ref={editorRef}
             contentEditable
             suppressContentEditableWarning
             onInput={(e) =>
-              setWelcomeMessage({ ...welcomeMessage, description: e.currentTarget.innerHTML })
+              setWelcomeMessage((prev) => ({ ...prev, description: e.currentTarget.innerHTML }))
             }
             onClick={(e) => e.currentTarget.focus()}
-            dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
             className="w-full px-4 py-2 rounded-b border border-outline border-t-0 bg-surface-container text-on-surface focus:outline-none focus:border-primary min-h-[150px] focus:ring-1 focus:ring-primary/20 overflow-auto"
             style={{ userSelect: 'text' }}
           />
@@ -179,7 +238,7 @@ const WelcomeMessagePanel = () => {
             {welcomeMessage.description && (
               <div
                 className="text-xs text-on-surface-variant mt-2 prose prose-sm dark:prose-invert max-w-none"
-                dangerouslySetInnerHTML={{ __html: welcomeMessage.description }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(welcomeMessage.description) }}
               />
             )}
           </div>

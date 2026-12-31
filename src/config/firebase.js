@@ -28,6 +28,11 @@ if (typeof import.meta !== 'undefined' && import.meta.env) {
   };
 }
 
+const isDev = typeof import.meta !== 'undefined' && Boolean(import.meta.env?.DEV)
+if (isDev && (!firebaseConfig?.apiKey || !firebaseConfig?.projectId)) {
+  console.warn('[Firebase] Eksik yapılandırma: VITE_FIREBASE_API_KEY veya VITE_FIREBASE_PROJECT_ID .env dosyasında tanımlı değil.')
+}
+
 const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getFirestore(app)

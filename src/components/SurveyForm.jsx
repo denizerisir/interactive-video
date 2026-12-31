@@ -1,21 +1,29 @@
 import { memo, useEffect, useState } from 'react'
 import { getSurveyConfig, saveSurveyResponse } from '../services/database.service.js'
+import { triggerHaptic } from '../utils/haptics.js'
 
-// Mobile haptic feedback helper
-const triggerHaptic = (pattern = 15) => {
-  if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-    try {
-      navigator.vibrate(pattern)
-    } catch {
-      // ignore
-    }
-  }
+const buildInitialAnswers = (questions = [], existingData = null) => {
+  const initial = {}
+  questions.forEach((q, idx) => {
+    const id = q.id || `q_${idx + 1}`
+    initial[id] = existingData && existingData[id] !== undefined ? existingData[id] : ''
+  })
+  return initial
 }
 
-const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser, userData }) => {
+const SurveyForm = memo(({
+  surveyData,
+  onPageComplete,
+  finalResult,
+  currentUser,
+  userData,
+  initialConfig = null,
+  onSurveyStageCountChange,
+}) => {
   const [customSurvey, setCustomSurvey] = useState(null)
   const [answers, setAnswers] = useState({})
   const [errors, setErrors] = useState({})
+  const [submitError, setSubmitError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSubmitted, setIsSubmitted] = useState(false)
   const [surveyLoading, setSurveyLoading] = useState(true)
@@ -34,41 +42,44 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
   }, [])
 
   useEffect(() => {
+    let active = true
+    const applyConfig = (config) => {
+      const hasQuestions = Array.isArray(config?.questions) && config.questions.length > 0
+      const isPublished = config?.questionsPublished !== undefined ? config.questionsPublished : config?.published
+      if (isPublished && hasQuestions) {
+        setCustomSurvey(config)
+        setAnswers(buildInitialAnswers(config.questions, surveyData))
+        onSurveyStageCountChange?.(1)
+      } else {
+        setCustomSurvey(null)
+      }
+      setSurveyLoading(false)
+    }
+
+    if (Array.isArray(initialConfig?.questions) && initialConfig.questions.length > 0) {
+      applyConfig(initialConfig)
+      return () => {
+        active = false
+      }
+    }
+
     const load = async () => {
       setSurveyLoading(true)
       try {
         const config = await getSurveyConfig('Tümü')
-        if (config?.published && Array.isArray(config.questions) && config.questions.length) {
-          setCustomSurvey(config)
-          const initial = {}
-          config.questions.forEach((q, idx) => {
-            const id = q.id || `q_${idx + 1}`
-            initial[id] = ''
-          })
-          setAnswers(initial)
-        } else {
-          setCustomSurvey(null)
-        }
+        if (active) applyConfig(config)
       } catch {
-        setCustomSurvey(null)
-      } finally {
-        setSurveyLoading(false)
+        if (active) {
+          setCustomSurvey(null)
+          setSurveyLoading(false)
+        }
       }
     }
     load()
-  }, [])
-
-  useEffect(() => {
-    if (surveyData && customSurvey) {
-      const initial = { ...answers }
-      customSurvey.questions.forEach((q, idx) => {
-        const id = q.id || `q_${idx + 1}`
-        if (surveyData[id]) initial[id] = surveyData[id]
-      })
-      setAnswers(initial)
+    return () => {
+      active = false
     }
-    // eslint-disable-next-line
-  }, [surveyData, customSurvey])
+  }, [initialConfig, surveyData, onSurveyStageCountChange])
 
   const validate = () => {
     const newErrors = {}
@@ -90,6 +101,7 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
   }
 
   const handleSubmit = async () => {
+    setSubmitError('')
     if (!validate()) {
       triggerHaptic([30, 50, 30])
       return
@@ -99,7 +111,7 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
     triggerHaptic(25)
     try {
       if (!currentUser?.uid) {
-        alert('Oturum bulunamadı, lütfen tekrar giriş yapın.')
+        setSubmitError('Oturum bulunamadı, lütfen tekrar giriş yapın.')
         setIsSubmitting(false)
         return
       }
@@ -123,7 +135,7 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
       setIsSubmitted(true)
       onPageComplete?.(payload)
     } catch (error) {
-      alert(`Anket kaydedilirken hata: ${error.message}`)
+      setSubmitError(`Anket kaydedilirken hata: ${error.message}`)
       setIsSubmitting(false)
     }
   }
@@ -321,6 +333,12 @@ const SurveyForm = memo(({ surveyData, onPageComplete, finalResult, currentUser,
             )
           })}
         </div>
+
+        {submitError && (
+          <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900 text-xs">
+            {submitError}
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex justify-between items-center pt-4 border-t border-surface-border">

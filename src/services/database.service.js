@@ -11,8 +11,18 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore'
 import { db } from '../config/firebase.js'
+import { validateCohortQuota } from '../utils/demographics.js'
+
+const getConfigIdForGroup = (group = 'Tümü') => {
+  if (group === 'Tümü') return 'survey-tumu'
+  if (group === 'Kontrol') return 'survey-kontrol'
+  return 'survey-deney'
+}
+
+const MAX_PROGRESS_STAGES = 15
 
 export const deleteUser = async (userId) => {
   try {
@@ -46,22 +56,18 @@ export const recordChoice = async (userId, stage, choice, finalResult) => {
 
 export const resetUserProgress = async (userId) => {
   try {
-    await updateDoc(doc(db, 'users', userId), {
+    const clearPayload = {
       choice: deleteField(),
-      choice_1: deleteField(),
-      choice_2: deleteField(),
-      choice_3: deleteField(),
-      choice_4: deleteField(),
-      choice_5: deleteField(),
       choiceTimestamp: deleteField(),
-      timestamp_1: deleteField(),
-      timestamp_2: deleteField(),
-      timestamp_3: deleteField(),
-      timestamp_4: deleteField(),
-      timestamp_5: deleteField(),
+      completedAt: deleteField(),
       survey: deleteField(),
       videoProgress: deleteField(),
-    })
+    }
+    for (let i = 1; i <= MAX_PROGRESS_STAGES; i++) {
+      clearPayload[`choice_${i}`] = deleteField()
+      clearPayload[`timestamp_${i}`] = deleteField()
+    }
+    await updateDoc(doc(db, 'users', userId), clearPayload)
   } catch (error) {
     throw new Error(`İlerleme sıfırlanamadı: ${error.message}`)
   }
@@ -111,13 +117,9 @@ export const updateUser = async (userId, updateData) => {
 
 export const getCategoryCount = async (category) => {
   try {
-    const usersQuery = query(collection(db, 'users'))
+    const usersQuery = query(collection(db, 'users'), where('type', '==', category))
     const snapshot = await getDocs(usersQuery)
-    const count = snapshot.docs.filter(d => {
-      const data = d.data()
-      return data.type === category && data.group !== 'Admin'
-    }).length
-    return count
+    return snapshot.docs.filter((d) => d.data().group !== 'Admin').length
   } catch (error) {
     throw new Error(`Kategori sayısı alınamadı: ${error.message}`)
   }
@@ -125,15 +127,33 @@ export const getCategoryCount = async (category) => {
 
 export const getGroupCount = async (category, group) => {
   try {
-    const usersQuery = query(collection(db, 'users'))
+    const usersQuery = query(
+      collection(db, 'users'),
+      where('type', '==', category),
+      where('group', '==', group)
+    )
     const snapshot = await getDocs(usersQuery)
-    const count = snapshot.docs.filter(d => {
-      const data = d.data()
-      return data.type === category && data.group === group
-    }).length
-    return count
+    return snapshot.size
   } catch (error) {
     throw new Error(`Grup sayısı alınamadı: ${error.message}`)
+  }
+}
+
+// Auth hesabı oluşturulmadan önce hızlı kota ön kontrolü
+export const checkCohortQuotaAvailable = async (category) => {
+  const metricsDocRef = doc(db, 'system_metrics', 'cohort_counters')
+  try {
+    const metricsSnap = await getDoc(metricsDocRef)
+    if (!metricsSnap.exists()) return true
+    const data = metricsSnap.data()
+    const currentCount = data[`count_${category}`] || 0
+    return validateCohortQuota(currentCount, 100)
+  } catch (error) {
+    if (error.message?.includes('kotası dolmuştur')) {
+      throw new Error(`${category} kategorisi için kayıt kotası dolmuştur (100/100).`)
+    }
+    // Ön kontrol okuma hatası durumunda kesin kontrol transaction'a bırakılır
+    return true
   }
 }
 
@@ -261,17 +281,26 @@ export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, 
 
     return { success: true, offline: false }
   } catch (error) {
-    // Offline ise veya ağ hatası aldıysa yerel kuyruğa yaz
+    // Offline ise veya ağ hatası aldıysa yerel kuyruğa upsert et (duplicate önleme)
     try {
       const pendingRaw = localStorage.getItem(PENDING_SYNC_KEY)
-      const pendingList = pendingRaw ? JSON.parse(pendingRaw) : []
-      pendingList.push({
+      const parsed = pendingRaw ? JSON.parse(pendingRaw) : []
+      const pendingList = Array.isArray(parsed) ? parsed : []
+      const newEntry = {
         surveyId,
         userId,
         response,
         userMeta,
         queuedAt: new Date().toISOString(),
-      })
+      }
+      const existingIndex = pendingList.findIndex(
+        (item) => item.surveyId === surveyId && item.userId === userId
+      )
+      if (existingIndex !== -1) {
+        pendingList[existingIndex] = newEntry
+      } else {
+        pendingList.push(newEntry)
+      }
       localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(pendingList))
       return { success: true, offline: true }
     } catch {
@@ -280,8 +309,12 @@ export const saveSurveyResponse = async ({ surveyId = ACTIVE_SURVEY_ID, userId, 
   }
 }
 
+let isSyncing = false
+
 // Bekleyen anket yanıtlarını Firestore ile senkronize et
 export const syncPendingSurveys = async () => {
+  if (isSyncing) return 0
+  isSyncing = true
   try {
     const pendingRaw = localStorage.getItem(PENDING_SYNC_KEY)
     if (!pendingRaw) return 0
@@ -326,14 +359,19 @@ export const syncPendingSurveys = async () => {
   } catch (e) {
     console.warn('[Sync] Offline kuyruk senkronizasyon hatası:', e)
     return 0
+  } finally {
+    isSyncing = false
   }
 }
 
-// Otomatik internet bağlantısı dinleyicisi
+// Otomatik internet bağlantısı dinleyicisi ve başlangıç senkronizasyonu
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     syncPendingSurveys()
   })
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    syncPendingSurveys()
+  }
 }
 
 export const saveVideoProgress = async (userId, { currentStage, catCount, dogCount, finalResult, status }) => {
@@ -360,7 +398,7 @@ export const saveVideoProgress = async (userId, { currentStage, catCount, dogCou
 }
 
 export const getSurveyConfig = async (group = 'Tümü') => {
-  const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
+  const configId = getConfigIdForGroup(group)
   const snap = await getDoc(doc(db, 'config', configId))
   if (!snap.exists()) return null
   return snap.data()
@@ -375,13 +413,13 @@ export const getSurveyResponses = async (surveyId = ACTIVE_SURVEY_ID) => {
 export const deleteSurveyResponse = async (userId, surveyId = ACTIVE_SURVEY_ID) => {
   if (!userId) throw new Error('userId gerekli')
   try {
-    // 1. Delete survey response docs across possible collection paths
-    await deleteDoc(doc(db, 'surveys', surveyId, 'responses', userId)).catch(() => {})
-    await deleteDoc(doc(db, 'surveys', 'survey-tumu', 'responses', userId)).catch(() => {})
-    await deleteDoc(doc(db, 'surveys', 'survey-kontrol', 'responses', userId)).catch(() => {})
-    await deleteDoc(doc(db, 'surveys', 'survey-deney', 'responses', userId)).catch(() => {})
+    // 1. Olası koleksiyon yollarındaki anket yanıtlarını paralel olarak sil
+    const surveyIds = [...new Set([surveyId, 'survey-tumu', 'survey-kontrol', 'survey-deney'])]
+    await Promise.allSettled(
+      surveyIds.map((id) => deleteDoc(doc(db, 'surveys', id, 'responses', userId)))
+    )
 
-    // 2. Clear survey and choice data on the user doc
+    // 2. Kullanıcı belgesindeki anket ve video seçim verilerini temizle
     const clearPayload = {
       lastSurveyId: deleteField(),
       surveySummary: deleteField(),
@@ -389,8 +427,9 @@ export const deleteSurveyResponse = async (userId, surveyId = ACTIVE_SURVEY_ID) 
       videoProgress: deleteField(),
       choice: deleteField(),
       choiceTimestamp: deleteField(),
+      completedAt: deleteField(),
     }
-    for (let i = 1; i <= 15; i++) {
+    for (let i = 1; i <= MAX_PROGRESS_STAGES; i++) {
       clearPayload[`choice_${i}`] = deleteField()
       clearPayload[`timestamp_${i}`] = deleteField()
     }
@@ -438,7 +477,7 @@ export const migrateLegacySurveys = async (surveyId = ACTIVE_SURVEY_ID) => {
 }
 
 export const saveSurveyConfig = async (config, group = 'Tümü') => {
-  const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
+  const configId = getConfigIdForGroup(group)
   await setDoc(doc(db, 'config', configId), {
     ...config,
     group,
@@ -447,7 +486,7 @@ export const saveSurveyConfig = async (config, group = 'Tümü') => {
 }
 
 export const publishSurveyConfig = async (config, group = 'Tümü') => {
-  const configId = group === 'Tümü' ? 'survey-tumu' : group === 'Kontrol' ? 'survey-kontrol' : 'survey-deney'
+  const configId = getConfigIdForGroup(group)
   await setDoc(doc(db, 'config', configId), {
     ...config,
     group,

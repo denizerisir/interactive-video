@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AdminSidebar from '../components/AdminSidebar'
 import SurveyBuilder from '../components/SurveyBuilder'
-import SurveyResponsesPanel from '../components/SurveyResponsesPanel'
-import UserManagementPanel from '../components/UserManagementPanel'
-import WelcomeMessagePanel from '../components/WelcomeMessagePanel'
 import { useAuth } from '../contexts/AuthContext'
 import { useSessionTimeout } from '../hooks/useSessionTimeout.js'
 import { logoutUser } from '../services/auth.service.js'
@@ -14,6 +11,17 @@ import {
   saveSurveyConfig
 } from '../services/database.service.js'
 
+const SurveyResponsesPanel = lazy(() => import('../components/SurveyResponsesPanel'))
+const UserManagementPanel = lazy(() => import('../components/UserManagementPanel'))
+const WelcomeMessagePanel = lazy(() => import('../components/WelcomeMessagePanel'))
+
+const PanelFallback = () => (
+  <div className="flex items-center justify-center h-64 text-xs text-on-surface-variant">
+    <span className="material-symbols-rounded animate-spin text-xl text-brand mr-2">hourglass_empty</span>
+    <span>Modül yükleniyor...</span>
+  </div>
+)
+
 // Main AdminPanel Component
 const AdminPanel = ({ toggleTheme, isDark }) => {
   const { userData } = useAuth()
@@ -21,6 +29,20 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   const [activeMenu, setActiveMenu] = useState('survey')
   const [loading, setLoading] = useState(true)
   const [videoGroupTab, setVideoGroupTab] = useState('Tümü')
+  const [toast, setToast] = useState(null)
+  const toastTimerRef = useRef(null)
+
+  const showToast = useCallback((type, message) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    setToast({ type, message })
+    toastTimerRef.current = setTimeout(() => setToast(null), 4000)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
 
   // Survey state
   const [surveyDraft, setSurveyDraft] = useState({ videos: [], questions: [], published: false, triggerMode: 'test', triggerTime: 5 })
@@ -158,7 +180,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
     if (!questionForm.label.trim()) return
 
     const id = questionForm.id?.trim() || `q_${Date.now()}`
-    const options = ['select', 'dropdown'].includes(questionForm.type)
+    const options = ['select', 'dropdown', 'radio', 'options'].includes(questionForm.type)
       ? (questionForm.options || '')
         .split(',')
         .map(o => o.trim())
@@ -180,7 +202,7 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
       setEditingQuestionIndex(null)
     } else {
       if (surveyDraft.questions.some(q => q.id === newQuestion.id)) {
-        alert('Bu soru ID\'si zaten var')
+        showToast('error', 'Bu soru ID\'si zaten var.')
         return
       }
       setSurveyDraft(prev => ({ ...prev, questions: [...prev.questions, newQuestion] }))
@@ -212,19 +234,21 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
   const handleSaveDraft = async () => {
     try {
       await saveSurveyConfig(surveyDraft, videoGroupTab)
-      alert(`${videoGroupTab} grubu taslağı kaydedildi`)
+      showToast('success', `${videoGroupTab} grubu taslağı kaydedildi.`)
     } catch (error) {
-      alert('Hata: ' + error.message)
+      showToast('error', `Hata: ${error.message}`)
     }
   }
 
   const handlePublish = async () => {
     try {
-      await publishSurveyConfig(surveyDraft, videoGroupTab)
-      alert(`${videoGroupTab} grubu anketi yayınlandı`)
-      setSurveyConfig(surveyDraft)
+      const publishedDraft = { ...surveyDraft, published: true }
+      await publishSurveyConfig(publishedDraft, videoGroupTab)
+      setSurveyDraft(publishedDraft)
+      setSurveyConfig(publishedDraft)
+      showToast('success', `${videoGroupTab} grubu anketi yayınlandı.`)
     } catch (error) {
-      alert('Hata: ' + error.message)
+      showToast('error', `Hata: ${error.message}`)
     }
   }
 
@@ -278,12 +302,34 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
         <AdminSidebar activeMenu={activeMenu} setActiveMenu={setActiveMenu} navigate={navigate} />
 
         <section className="flex-1 overflow-y-auto">
+          {toast && (
+            <div className="px-6 pt-4">
+              <div
+                className={`p-3 rounded-lg border text-xs font-medium flex items-center justify-between animate-fade-in ${
+                  toast.type === 'error'
+                    ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-900'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900'
+                }`}
+              >
+                <span>{toast.message}</span>
+                <button
+                  onClick={() => setToast(null)}
+                  aria-label="Bildirimi kapat"
+                  className="ml-3 opacity-75 hover:opacity-100"
+                >
+                  <span className="material-symbols-rounded text-base">close</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeMenu === 'survey' && (
             loading ? (
-              <div className="flex items-center justify-center h-full">Anket verileri yükleniyor...</div>
+              <PanelFallback />
             ) : (
               <SurveyBuilder
                 surveyDraft={surveyDraft}
+                setSurveyDraft={setSurveyDraft}
                 videoForm={videoForm}
                 setVideoForm={setVideoForm}
                 videoGroupTab={videoGroupTab}
@@ -312,17 +358,11 @@ const AdminPanel = ({ toggleTheme, isDark }) => {
             )
           )}
 
-          {activeMenu === 'responses' && (
-            <SurveyResponsesPanel />
-          )}
-
-          {activeMenu === 'users' && (
-            <UserManagementPanel />
-          )}
-
-          {activeMenu === 'welcome' && (
-            <WelcomeMessagePanel />
-          )}
+          <Suspense fallback={<PanelFallback />}>
+            {activeMenu === 'responses' && <SurveyResponsesPanel />}
+            {activeMenu === 'users' && <UserManagementPanel />}
+            {activeMenu === 'welcome' && <WelcomeMessagePanel />}
+          </Suspense>
         </section>
       </main>
     </div>

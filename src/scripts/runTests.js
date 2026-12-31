@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   determineUserCategory,
+  generateParticipantEmail,
   getNextAlternatingGroup,
   isHighEducation,
   isHighIncome,
   normalizeVideoUrl,
   validateCohortQuota,
 } from '../utils/demographics.js'
+import { sanitizeHtml } from '../utils/sanitizeHtml.js'
+import { buildSurveyCsv, escapeCsvCell } from '../utils/surveyExport.js'
+import { shouldTriggerDecisionMenu } from '../utils/videoLogic.js'
 
 /**
  * İnteraktif Video Araştırma Projesi - Otomatize Birim ve Mantık Testleri
@@ -95,9 +99,9 @@ test('3. Kota ve Tavan Yönetimi (100 Katılımcı Sınırı)', async (t) => {
 
 test('4. Video URL Normalizasyonu ve Hata Toleransı', async (t) => {
   await t.test('Boş veya geçersiz URL durumunda güvenli fallback klibi dönmelidir', () => {
-    assert.strictEqual(normalizeVideoUrl(''), '/videos/1.mp4')
-    assert.strictEqual(normalizeVideoUrl(null, 1), '/videos/2.mp4')
-    assert.strictEqual(normalizeVideoUrl('   ', 2), '/videos/3.mp4')
+    assert.strictEqual(normalizeVideoUrl(''), '/videos/video-sky.mp4')
+    assert.strictEqual(normalizeVideoUrl(null, 1), '/videos/video-cat.mp4')
+    assert.strictEqual(normalizeVideoUrl('   ', 2), '/videos/video-dog.mp4')
   })
 
   await t.test('HTTPS ve HTTP tam linkler değiştirilmeden korunmalıdır', () => {
@@ -138,5 +142,117 @@ test('5. Çevrimdışı (Offline) Kuyruk ve Veri Bütünlüğü Doğrulaması', 
 
   await t.test('userId eksik ise hata fırlatmalıdır', () => {
     assert.throws(() => validateQueueItem({ surveyId: 'survey-tumu', response: {} }), /Eksik alan/)
+  })
+})
+
+test('6. Katılımcı E-posta Üretimi (Türkçe Karakter Transliterasyonu)', async (t) => {
+  await t.test('Türkçe karakterler ASCII karşılıklarına dönüştürülmelidir', () => {
+    assert.strictEqual(
+      generateParticipantEmail('Çağrı Şahin', 'Lisans', '90000+'),
+      'ab_cagrisahin@videodeney.com'
+    )
+    assert.strictEqual(
+      generateParticipantEmail('Ömer Gökçen', 'Lise', '0-30000'),
+      'c1_omergokcen@videodeney.com'
+    )
+    assert.strictEqual(
+      generateParticipantEmail('Işıl Üstün', 'Doktora', '60000-90000'),
+      'ab_isilustun@videodeney.com'
+    )
+  })
+
+  await t.test('Boş veya yalnızca sembol içeren isimler boş string dönmelidir', () => {
+    assert.strictEqual(generateParticipantEmail('', 'Lisans', '90000+'), '')
+    assert.strictEqual(generateParticipantEmail('   !!!  ', 'Lise', '0-30000'), '')
+  })
+})
+
+test('7. HTML Sanitization Güvenliği (XSS Koruması)', async (t) => {
+  await t.test('Script, iframe ve inline event handler attribute\'ları temizlenmelidir', () => {
+    const dirty = '<p onclick="alert(1)">Merhaba <b>Dünya</b></p><script>evil()</script><iframe src="https://x.y"></iframe>'
+    const clean = sanitizeHtml(dirty)
+    assert.strictEqual(clean.includes('<script'), false)
+    assert.strictEqual(clean.includes('evil()'), false)
+    assert.strictEqual(clean.includes('<iframe'), false)
+    assert.strictEqual(clean.includes('onclick'), false)
+    assert.ok(clean.includes('<p>Merhaba <b>Dünya</b></p>'))
+  })
+
+  await t.test('javascript: protokolü temizlenmeli, güvenli https linklere rel/target eklenmelidir', () => {
+    const dirtyLink = '<a href="javascript:alert(1)">Tıkla</a>'
+    assert.strictEqual(sanitizeHtml(dirtyLink).includes('javascript:'), false)
+
+    const safeLink = '<a href="https://example.com" onmouseover="x()">Site</a>'
+    const cleaned = sanitizeHtml(safeLink)
+    assert.strictEqual(cleaned.includes('onmouseover'), false)
+    assert.ok(cleaned.includes('href="https://example.com"'))
+    assert.ok(cleaned.includes('rel="noopener noreferrer"'))
+    assert.ok(cleaned.includes('target="_blank"'))
+  })
+})
+
+test('8. Video Karar Menüsü Tetikleme Modları (test / progress / none)', async (t) => {
+  await t.test('Geçersiz veya 0 süre durumunda tetikleme yapılmamalıdır', () => {
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'test', currentTime: 10, duration: 0 }), false)
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'progress', currentTime: 10, duration: NaN }), false)
+  })
+
+  await t.test('test modu triggerTime saniyesinde tetiklenmelidir', () => {
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'test', triggerTime: 5, currentTime: 4.9, duration: 60 }), false)
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'test', triggerTime: 5, currentTime: 5, duration: 60 }), true)
+  })
+
+  await t.test('progress modu %75 ve üzeri her noktada güvenilir şekilde tetiklenmelidir', () => {
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'progress', currentTime: 74, duration: 100 }), false)
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'progress', currentTime: 75, duration: 100 }), true)
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'progress', currentTime: 82, duration: 100 }), true)
+  })
+
+  await t.test('none modu %99 ve üzeri ilerlemede tetiklenmelidir', () => {
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'none', currentTime: 98, duration: 100 }), false)
+    assert.strictEqual(shouldTriggerDecisionMenu({ triggerMode: 'none', currentTime: 99, duration: 100 }), true)
+  })
+})
+
+test('9. CSV Dışa Aktarım Sütun Hizalama ve Kaçış Kuralları', async (t) => {
+  await t.test('Virgül, tırnak ve satır sonları RFC 4180 uyumlu kaçırılmalıdır', () => {
+    assert.strictEqual(escapeCsvCell('merhaba, "dünya"'), '"merhaba, ""dünya"""')
+    assert.strictEqual(escapeCsvCell('satir1\nsatir2'), '"satir1\nsatir2"')
+    assert.strictEqual(escapeCsvCell(null), '')
+  })
+
+  await t.test('Opsiyonel soru boş bırakıldığında sütun kayması olmamalıdır', () => {
+    const commonQuestions = [
+      { id: 'q1', label: 'Soru 1' },
+      { id: 'q2', label: 'Soru 2' },
+      { id: 'q3', label: 'Soru 3' },
+    ]
+    const usersMap = new Map([
+      ['u1', { fullName: 'Ali', email: 'ali@test.com', group: 'Kontrol', type: 'AB', age: 30, education: 'Lisans', income: '90000+' }],
+    ])
+    const responses = [
+      {
+        userRef: 'u1',
+        answers: { q1: 'Evet', q3: 'Harika' }, // q2 eksik
+        videoChoices: { choice_1: 'Kedi' },
+        finalResult: 'Kedi İnsanı',
+      },
+    ]
+    const csv = buildSurveyCsv({
+      responses,
+      usersMap,
+      commonQuestions,
+      getVideosForGroup: () => [{ label: 'Giriş' }],
+    })
+    const lines = csv.split('\r\n')
+    assert.strictEqual(lines.length, 2)
+    const cols = lines[1].split(',')
+    // 9 base + 3 soru + 2 video aşama sütunu = 14 sütun
+    assert.strictEqual(cols.length, 14)
+    assert.strictEqual(cols[9], 'Evet')
+    assert.strictEqual(cols[10], '')
+    assert.strictEqual(cols[11], 'Harika')
+    assert.strictEqual(cols[12], 'Giriş')
+    assert.strictEqual(cols[13], 'Kedi')
   })
 })
